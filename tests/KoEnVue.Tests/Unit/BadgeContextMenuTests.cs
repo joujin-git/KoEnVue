@@ -31,7 +31,7 @@ public class BadgeContextMenuTests
     public void 배지_오른쪽_클릭만_메뉴를_연다()
     {
         string[] names = ["_hwndMain", "_hwndOverlay", "_hwndCursorOverlay", "_fileConfigGeneration",
-            "_fileConfigGenerationAtMenuOpen", "_overlayDragPending"];
+            "_fileConfigGenerationAtMenuOpen", "_overlayDragPending", "_currentProcessName"];
         var saved = names.ToDictionary(n => n, n => Field(n).GetValue(null));
         MethodInfo wndProc = ProgramType.GetMethod("WndProcCore", PrivateStatic)!;
         FieldInfo atOpen = Field("_fileConfigGenerationAtMenuOpen");
@@ -44,6 +44,7 @@ public class BadgeContextMenuTests
             Field("_hwndCursorOverlay").SetValue(null, FakeCursor);
             Field("_fileConfigGeneration").SetValue(null, Generation);
             Field("_overlayDragPending").SetValue(null, false);
+            Field("_currentProcessName").SetValue(null, "notepad");
 
             // 배지 오른쪽 클릭 → 메뉴 열기 경로. 수정 전에는 WM_RBUTTONUP 을 처리하지 않아 기록이 남지 않았다(음성 대조).
             atOpen.SetValue(null, 0);
@@ -60,6 +61,16 @@ public class BadgeContextMenuTests
             atOpen.SetValue(null, 0);
             Assert.Equal(IntPtr.Zero, RightUp(FakeOverlay));
             Assert.Equal(0, (int)atOpen.GetValue(null)!);
+            Field("_overlayDragPending").SetValue(null, false);
+
+            // 시작·검색 창 위의 배지에서는 열지 않는다 — 그 창이 우리 메뉴를 가린다(사용자 실기 2026-12-10).
+            foreach (string systemInput in new[] { "StartMenuExperienceHost", "SearchHost" })
+            {
+                Field("_currentProcessName").SetValue(null, systemInput);
+                atOpen.SetValue(null, 0);
+                Assert.Equal(IntPtr.Zero, RightUp(FakeOverlay));
+                Assert.Equal(0, (int)atOpen.GetValue(null)!);
+            }
         }
         finally
         {

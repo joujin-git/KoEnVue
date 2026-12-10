@@ -1672,6 +1672,10 @@ internal static partial class Program
     private static void OpenMenuFromBadge()
     {
         if (Tray.IsMenuInProgress) return;
+        // 시작·검색 창 위의 배지에서는 열지 않는다 (사용자 실기·결정 2026-12-10). 그 창들은 일반 topmost 보다 위 층(immersive
+        // 밴드)이라 우리 메뉴가 겹치는 부분이 그 뒤에 깔려 보이지 않는다 — 보이지 않는 메뉴가 입력을 쥔 채 남는다. 배지 위치를 그 창
+        // 옆 기본 자리로 고정하는 것과 같은 한계다. 그 창이 열려 있을 때는 작업 표시줄의 트레이 아이콘이 바로 옆에 있다.
+        if (DefaultConfig.IsSystemInputProcess(_currentProcessName)) return;
         IntPtr app = User32.GetForegroundWindow();   // 배지는 WS_EX_NOACTIVATE 라 클릭해도 포그라운드는 그 앱이다
         // 포그라운드가 비었거나(직전 복귀의 SetForegroundWindow 를 앱 스레드가 아직 처리하기 전 — GetForegroundWindow 가 NULL 일 수
         // 있다) 메인 창이면 배지 주인 앱으로 대신한다 (릴리즈 리뷰 2026-12-10 2회차).
