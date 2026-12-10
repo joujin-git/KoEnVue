@@ -11,3 +11,6 @@
 - [부정적 관측은 계측기부터 의심](negative-result-verify-instrument.md) — "로그에 없다/값이 같다/한 번 해보니 안 된다" 는 측정 쪽 결함일 수 있다. 부정 결론 전 계측 전제 확인 + 양성 대조군. 2026-08-03 한 세션에 3회 사례.
 - [수정→검증 반복은 신뢰도 신호](fix-verify-loop-signal.md) — 같은 자리 수정의 결함이 검증마다 또 나오면 개별 건보다 그 패턴을 먼저 보고. 자기가 쓴 테스트는 근거가 못 된다.
 - [검증한 것만 검증했다고 적기](record-only-what-was-verified.md) — 「완료로 표시」 지시는 검증 완료 ≠ 추적 종료. 새기기 전 확인, 후자는 `⊘ 생략`. 상위 인덱스 「완주」와 동시 모순.
+- [PowerShell 창 찾기 — FindWindowW($null) 금지](ps-findwindow-null-string.md) — `$null` 이 빈 문자열로 넘어가 0 반환. KoEnVue 창 찾기·닫기는 `EnumWindows`+PID+클래스만. 4회 재발.
+- [시계열로 재고 앱과 같은 기준을 본다](measure-over-time-same-reference.md) — 열림·전환이 끼는 화면 동작은 안정 뒤 1회 측정이 과도 구간 결함을 놓친다. 프로브는 모의 실행 먼저, PowerShell 변수는 대소문자 무구분.
+- [포터블 exe 교체](portable-exe-swap.md) — 실기용 설치는 `D:\_portable\KoEnVue`. 교체는 사용자 종료 후 빌드마다 승인, `KoEnVue.exe.prev` = 직전 공식 릴리즈 백업(건드리지 않음).
