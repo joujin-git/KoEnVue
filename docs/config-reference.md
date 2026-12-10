@@ -14,7 +14,7 @@ KoEnVue 의 `koenvue_config.json` 에서 사용 가능한 **모든** 설정 키 
 
 | 키 | 타입 | 기본값 | 범위 | 설명 |
 |---|---|---|---|---|
-| `display_mode` | enum | `"always"` | `always` / `on_event` | `always` 는 인디케이터를 항상 표시 (유휴 시 `idle_opacity`). `on_event` 는 IME / 포커스 변경 이벤트 시에만 페이드인 → 유지 → 페이드아웃. 실행 중 `always` 로 바꾸면(파일 편집 포함) 표시 시간이 끝나 사라져 있던 배지가 다음 이벤트를 기다리지 않고 바로 나타남 (「한/영 배지 숨김」 상태면 제외) (`non_korean_ime` 를 `hide` 에서 바꾼 경우도 같음, 2026-11-05) |
+| `display_mode` | enum | `"always"` | `always` / `on_event` | `always` 는 인디케이터를 항상 표시 (유휴 시 `idle_opacity`). `on_event` 는 IME / 포커스 변경 이벤트 시에만 페이드인 → 유지 → 페이드아웃. 실행 중 `always` 로 바꾸면(파일 편집 포함) 표시 시간이 끝나 사라져 있던 배지가 다음 이벤트를 기다리지 않고 바로 나타남 (「한/영 배지 표시」 를 꺼 둔 상태 — `user_hidden` — 면 제외) (`non_korean_ime` 를 `hide` 에서 바꾼 경우도 같음, 2026-11-05) |
 | `event_display_duration_ms` | int | `2000` | 500 ~ 10000 | `on_event` 모드의 유지 시간 (ms) |
 | `always_idle_timeout_ms` | int | `3000` | 1000 ~ 30000 | `always` 모드에서 유휴 전환 (`idle_opacity` 로 dim) 까지 대기 시간 (ms). 범위 밖 값은 보정 (예: 0 → 1000) |
 | `event_triggers.on_focus_change` | bool | `true` | — | 포그라운드 윈도우 변경 시 인디 표시 트리거 |
@@ -117,11 +117,11 @@ KoEnVue 의 `koenvue_config.json` 에서 사용 가능한 **모든** 설정 키 
 
 | 키 | 타입 | 기본값 | 범위 | 설명 |
 |---|---|---|---|---|
-| `tray_enabled` | bool | `true` | ✅ | 트레이 아이콘 표시. **런타임 반영** (2026-08-01, AUDIT §K) — 상세 설정이나 koenvue_config.json 편집으로 끄면 아이콘이 즉시 사라지고, 켜면 즉시 생긴다. 다만 `false` 인 동안에는 우클릭 메뉴가 없으므로 되돌리려면 koenvue_config.json 을 직접 편집해야 한다 |
+| `tray_enabled` | bool | `true` | ✅ | 트레이 아이콘 표시. **런타임 반영** (2026-08-01, AUDIT §K) — koenvue_config.json 편집으로 끄면 아이콘이 즉시 사라지고, 켜면 즉시 생긴다(메뉴·상세 설정에는 이 항목이 없다 — 되돌리려면 파일을 직접 편집). `false` 인 동안에도 한/영 배지 오른쪽 클릭 메뉴는 열리고(2026-12-10), 그 메뉴의 「한/영 배지 표시」 는 끌 수 없게 회색이다 — 배지까지 숨기면 메뉴를 열 곳이 없어진다 |
 | `tray_tooltip` | bool | `true` | — | 트레이 아이콘 호버 시 툴팁 표시 |
 | `tray_click_action` | enum | `"toggle"` | `toggle` / `settings` / `none` | 트레이 좌클릭 동작. `toggle` = **표시 상태 4단계 순환** — 둘 다 보임 → 배지만 → 헤일로만 → 모두 숨김 → (다시) 둘 다 보임. `user_hidden` + `cursor_indicator_enabled` 조합이 곧 현재 단계다. `settings` = 설정 파일 열기, `none` = 좌클릭 무시 |
 | `tray_quick_opacity_presets` | double[] | `[0.95, 0.85, 0.6]` | 0.1 ~ 1.0 | 트레이 메뉴 "빠른 투명도" 서브메뉴에 노출할 프리셋 3개. 기본값은 `DefaultConfig.TrayQuickOpacity1/2/3` const + `TrayQuickOpacityPresets` property 단일 진실원에서 derive (감사 High ④, 2026-06-01 — 값 불변) |
-| `user_hidden` | bool | `false` | — | 한/영 배지를 숨긴 상태. `true` 면 감지 이벤트로 인디 복원 차단 + 트레이 아이콘에서 **배지(안쪽 사각형) 도형이 사라진다**. 재기동에도 유지 |
+| `user_hidden` | bool | `false` | — | 한/영 배지를 숨긴 상태. `true` 면 감지 이벤트로 인디 복원 차단 + 트레이 아이콘에서 **배지(안쪽 사각형) 도형이 사라진다**. 재기동에도 유지. 트레이 메뉴 "한/영 배지 표시" 체크와는 **반대** — 체크 = `false`(보이는 중), 체크 해제 = `true` (2026-12-10 라벨을 「한/영 배지 숨김」 에서 뒤집음, 키·값은 그대로) |
 
 ## 시스템 — 권한 (Privileges)
 
@@ -166,7 +166,7 @@ KoEnVue 의 `koenvue_config.json` 에서 사용 가능한 **모든** 설정 키 
 
 ## 커서 헤일로 (Cursor Halo)
 
-마우스 커서 주변에 동심원 3개 (Inner / Middle / Outer) + 헤일로를 표시하는 보조 인디케이터. 메인 라벨 인디 (`한`/`En`/`EN`) 와는 **별개 윈도우** (`WS_EX_TRANSPARENT` 영구 ON — 클릭은 항상 아래 창으로 통과) 로 동작하며 트레이 메뉴 "커서 헤일로 숨김" 체크박스로 즉시 토글 가능. 기본 ON + 항상 표시 모드 (`cursor_always_show = true`) 라 첫 부팅부터 가시. `cursor_indicator_enabled = false` 로 끈 동안에는 메모리 / CPU 비용 0 (lazy 해제 + 재활성화 시 lazy 생성).
+마우스 커서 주변에 동심원 3개 (Inner / Middle / Outer) + 헤일로를 표시하는 보조 인디케이터. 메인 라벨 인디 (`한`/`En`/`EN`) 와는 **별개 윈도우** (`WS_EX_TRANSPARENT` 영구 ON — 클릭은 항상 아래 창으로 통과) 로 동작하며 트레이 메뉴 "커서 헤일로 표시" 체크박스로 즉시 토글 가능. 기본 ON + 항상 표시 모드 (`cursor_always_show = true`) 라 첫 부팅부터 가시. `cursor_indicator_enabled = false` 로 끈 동안에는 메모리 / CPU 비용 0 (lazy 해제 + 재활성화 시 lazy 생성).
 
 색상 정책: Inner/Middle 은 현재 IME 색상 (한글/영문/비한국어 중 하나). CAPS LOCK ON 시 보이는 Outer 원은 IME 상태와 무관하게 `caps_lock_color` (기본 보라 `#9333EA`) — 예전 「반대 언어 색」(영문 → 한글 색, 한글/비한글 → 영문 색) 은 한글+CAPS 가 영문처럼 보여 2026-11-04 교체. 안개 모드(흐릿하게)에서는 Outer 의 σ 만 좁혀 (σ ≤ 4px 면 그대로, 아니면 max(σ×0.25, 4px)) 한/영 안개는 안쪽에 그대로 두고 그 바깥(Outer 반지름 근처)에 CAPS 색 띠로 보이게 함. 선명하게 모드는 색만 바뀜 (가는 바깥 고리).
 
@@ -174,7 +174,7 @@ KoEnVue 의 `koenvue_config.json` 에서 사용 가능한 **모든** 설정 키 
 
 | 키 | 타입 | 기본값 | 범위 | 설명 |
 |---|---|---|---|---|
-| `cursor_indicator_enabled` | bool | `true` | — | 커서 추종 인디 활성. 트레이 메뉴 "커서 헤일로 숨김" 체크박스와 동일 — 기본 ON, 끄려면 메뉴 체크 또는 본 키를 `false` 로 |
+| `cursor_indicator_enabled` | bool | `true` | — | 커서 추종 인디 활성. 트레이 메뉴 "커서 헤일로 표시" 체크박스와 동일 (체크 = `true`; 2026-12-10 라벨을 「커서 헤일로 숨김」 에서 뒤집음, 키·값은 그대로) — 기본 ON, 끄려면 메뉴 체크 해제 또는 본 키를 `false` 로 |
 | `cursor_always_show` | bool | `true` | — | `true` (기본) = 항상 표시 모드 (`CursorAlwaysPollMs=15` 폴링 위치 추종 — `SetTimer` ~15.625ms 격자 양자화로 실배달 ~15.6ms≈64fps; 이전 16은 실효 ~31ms≈32fps. [dev-notes](dev-notes/2026-07-22-settimer-tick-quantization.md)). 숨김 안 함. `false` = 정지 검출 모드 (마우스 정지 → `cursor_idle_delay_ms` 후 표시, 이동 시 즉시 숨김) |
 | `cursor_outer_radius` | int | `96` | 8 ~ 96 | 외측 동심원 반지름 (논리 px, DPI 미적용). CAPS LOCK ON 시에만 보이지만 DIB 크기를 정해 흐릿하게 모드의 넓은 안개가 잘리지 않게 함 |
 | `cursor_middle_radius` | int | `20` | 6 ~ 80 | 중간 동심원 반지름 (논리 px) |

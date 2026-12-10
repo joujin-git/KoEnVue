@@ -43,14 +43,15 @@ internal static partial class Tray
     internal static bool IsIconRegistered => _notifyIcon is { IsAdded: true };
 
     /// <summary>
-    /// 「한/영 배지 숨김」 항목의 플래그 — 체크 = 지금 숨김. <b>숨긴 뒤 되돌릴 경로가 없으면 회색</b>이다 (릴리즈 리뷰 2026-12-10).
+    /// 「한/영 배지 표시」 항목의 플래그 — <b>체크 = 지금 보이는 중</b>(<c>user_hidden</c> 의 반대, 2026-12-10 라벨을 「숨김」 에서
+    /// 「표시」 로 바꾸며 뒤집었다). <b>숨긴 뒤 되돌릴 경로가 없으면 회색</b>이다 (릴리즈 리뷰 2026-12-10).
     /// 트레이 아이콘이 없으면 이 메뉴는 배지 오른쪽 클릭으로만 열리는데, 여기서 배지를 숨기면 오른쪽 클릭할 배지가 없어지고 트레이
     /// 좌클릭·두 번째 실행(<c>user_hidden</c> 이면 표시를 건너뛴다)으로도 되돌릴 수 없어 설정 파일을 직접 고쳐야 했다. 이미 숨김인
-    /// 상태(해제 방향)는 막지 않는다. 같은 기준을 명령 적용 시점에도 다시 본다(<see cref="HandleMenuCommand"/>) — 메뉴가 열린 사이
-    /// 아이콘이 사라질 수 있다.
+    /// 상태(다시 표시하는 방향)는 막지 않는다. 같은 기준을 명령 적용 시점에도 다시 본다(<see cref="HandleMenuCommand"/>) — 메뉴가
+    /// 열린 사이 아이콘이 사라질 수 있다.
     /// </summary>
-    internal static uint UserHiddenMenuFlags(AppConfig config, bool canUndoHide) =>
-        (config.UserHidden ? Win32Constants.MF_CHECKED : Win32Constants.MF_UNCHECKED)
+    internal static uint BadgeShownMenuFlags(AppConfig config, bool canUndoHide) =>
+        (config.UserHidden ? Win32Constants.MF_UNCHECKED : Win32Constants.MF_CHECKED)
         | (canUndoHide || config.UserHidden ? 0u : Win32Constants.MF_GRAYED);
 
     /// <summary>
@@ -259,17 +260,17 @@ internal static partial class Tray
         User32.SetMenuDefaultItem(hMenu, (uint)IDM_HOMEPAGE, 0); // 0 = by command ID (not position)
         User32.AppendMenuW(hMenu, Win32Constants.MF_SEPARATOR, 0, null);
 
-        // 블록 순서: 숨김 토글 2종 → 대분류 2종 → 공통(애니메이션) → 앱(시작/관리자) → 상세설정 → 종료.
-        // 설정 항목은 대상별 서브메뉴로 접어 최상위를 짧게 유지하되, 숨김 토글만은 접지 않고 맨 위에
+        // 블록 순서: 표시 토글 2종 → 대분류 2종 → 공통(애니메이션) → 앱(시작/관리자) → 상세설정 → 종료.
+        // 설정 항목은 대상별 서브메뉴로 접어 최상위를 짧게 유지하되, 표시 토글만은 접지 않고 맨 위에
         // 남긴다 — 가장 자주 쓰는 항목이고, 좌클릭 순환을 끈 환경에서는 유일한 숨김 해제 경로다.
         // AnimationEnabled 는 배지 fade/highlight/slide + 커서 팝의 마스터 스위치 — 두 대분류 직후에 둔다.
 
-        // --- 숨김 토글 (MF_CHECKED = 현재 숨김 상태) ---
-        // 라벨이 "숨김" 이므로 체크 = "지금 안 보임". 배지는 UserHidden 이 그대로 숨김 여부인 반면
-        // 커서는 CursorIndicatorEnabled 가 "보임" 이라 부정이 붙는다 — 클릭 시 각각 반전.
-        User32.AppendMenuW(hMenu, UserHiddenMenuFlags(config, IsIconRegistered), (nuint)IDM_USER_HIDDEN, I18n.MenuUserHidden);
-        uint cursorToggleFlags = !config.CursorIndicatorEnabled ? Win32Constants.MF_CHECKED : Win32Constants.MF_UNCHECKED;
-        User32.AppendMenuW(hMenu, cursorToggleFlags, (nuint)IDM_CURSOR_TOGGLE, I18n.MenuCursorIndicator);
+        // --- 표시 토글 (MF_CHECKED = 지금 보이는 중) ---
+        // 라벨이 "표시" 이므로 체크 = "지금 보임" (2026-12-10 — 「숨김」 라벨 + 체크=숨김 에서 뒤집음). 커서는
+        // CursorIndicatorEnabled 가 그대로 "보임" 이고, 배지는 UserHidden 이 숨김 여부라 부정이 붙는다 — 클릭 시 각각 반전.
+        User32.AppendMenuW(hMenu, BadgeShownMenuFlags(config, IsIconRegistered), (nuint)IDM_USER_HIDDEN, I18n.MenuShowBadge);
+        uint cursorToggleFlags = config.CursorIndicatorEnabled ? Win32Constants.MF_CHECKED : Win32Constants.MF_UNCHECKED;
+        User32.AppendMenuW(hMenu, cursorToggleFlags, (nuint)IDM_CURSOR_TOGGLE, I18n.MenuShowCursorHalo);
         User32.AppendMenuW(hMenu, Win32Constants.MF_SEPARATOR, 0, null);
 
         // --- 대분류 (설정 항목은 여기로 접힌다) ---

@@ -708,11 +708,11 @@ internal static partial class Tray
                 CleanupPositions(config, currentConfig, updateConfig);
                 break;
 
-            // --- 한/영 배지 숨김 토글 ---
+            // --- 「한/영 배지 표시」 토글 (체크 = 보이는 중 — user_hidden 을 뒤집는다) ---
             // 좌클릭 동작이 Settings/None 이라 좌클릭 토글이 막혀 있어도 숨김 해제 경로를 보장.
             case IDM_USER_HIDDEN:
                 // 숨기는 방향인데 되돌릴 경로(트레이 아이콘)가 없으면 적용하지 않는다 — 메뉴를 그릴 때의 회색 판정
-                // (UserHiddenMenuFlags)과 같은 기준을 적용 시점에 다시 본다. 메뉴가 열린 사이 리로드로 트레이가 꺼지면 항목은
+                // (BadgeShownMenuFlags)과 같은 기준을 적용 시점에 다시 본다. 메뉴가 열린 사이 리로드로 트레이가 꺼지면 항목은
                 // 활성으로 남은 채 아이콘만 사라졌다 (릴리즈 리뷰 2026-12-10 3회차).
                 if (!shown.UserHidden && canUndoBadgeHide is not null && !canUndoBadgeHide())
                 {
@@ -723,9 +723,9 @@ internal static partial class Tray
                 Logger.Info($"UserHidden toggled via menu: {!shown.UserHidden}");
                 break;
 
-            // --- 커서 헤일로 숨김 토글 (메뉴 체크박스 — MF_CHECKED = 현재 숨김 상태) ---
-            // 한/영 배지 IDM_USER_HIDDEN 과 같은 패턴. 라벨 "커서 헤일로 숨김" + 체크 = 안 보임.
-            // 클릭 시 enabled 반전 (체크 ON → enabled=true → 표시, 체크 OFF → enabled=false → 숨김).
+            // --- 「커서 헤일로 표시」 토글 (메뉴 체크박스 — MF_CHECKED = 지금 보이는 중) ---
+            // 한/영 배지 IDM_USER_HIDDEN 과 같은 패턴. 라벨 "커서 헤일로 표시" + 체크 = 보임 (2026-12-10 뒤집음).
+            // 클릭 시 enabled 반전 (메뉴에 보였던 값의 반대).
             case IDM_CURSOR_TOGGLE:
                 updateConfig(config with { CursorIndicatorEnabled = !shown.CursorIndicatorEnabled });
                 Logger.Info($"CursorIndicatorEnabled toggled via menu: {!shown.CursorIndicatorEnabled}");

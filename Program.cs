@@ -1010,7 +1010,7 @@ internal static partial class Program
     {
         IntPtr hwndFg = User32.GetForegroundWindow();
 
-        // 포그라운드가 보이지 않는 메인 창이면(트레이 우클릭 메뉴 직후 — 메뉴의 「한/영 배지 숨김」 해제가 이 경로) 대상이 없다.
+        // 포그라운드가 보이지 않는 메인 창이면(트레이 우클릭 메뉴 직후 — 메뉴의 「한/영 배지 표시」 를 다시 체크한 경우가 이 경로) 대상이 없다.
         // 배지 주인 앱으로 바꿔 판정하던 시도는 걷어냈다(릴리즈 리뷰 2026-11-05): 배경으로 밀려난 앱은 포커스가 0 이라 기본 설정
         // (hide_when_no_focus)에서 늘 필터에 걸렸고, 통과하는 조건에서는 바탕화면에서 연 메뉴 뒤에 엉뚱한 앱 자리로 배지를 띄웠다.
         // 대신 감지 루프가 이 상태에서 래치(LastFiltered)를 세워, 사용자가 원래 앱으로 돌아오는 첫 틱이 배지를 띄운다.
@@ -1837,7 +1837,7 @@ internal static partial class Program
 
     /// <summary>
     /// UserHidden 전환을 오버레이에 반영한다. HandleTrayToggle(좌클릭) 과
-    /// HandleMenuCommand 의 updateConfig 람다(메뉴 "한/영 배지 숨김" 토글 + 향후
+    /// HandleMenuCommand 의 updateConfig 람다(메뉴 "한/영 배지 표시" 토글 + 향후
     /// SettingsDialog 등) 양 경로에서 공유. 호출 전 <c>_config.UserHidden</c> 은 이미 새 값으로
     /// 갱신돼 있어야 한다.
     /// </summary>

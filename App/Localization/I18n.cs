@@ -70,10 +70,10 @@ internal static class I18n
         MenuPositionMode, MenuPositionFixed, MenuPositionWindow,
         MenuDragModifier, MenuDragModifierNone, MenuDragModifierCtrl,
         MenuDragModifierAlt, MenuDragModifierCtrlAlt,
-        MenuCleanup, MenuUserHidden, MenuSettings, MenuExit,
+        MenuCleanup, MenuShowBadge, MenuSettings, MenuExit,
         MenuDownload,
         MenuSizeCustom,
-        MenuCursorIndicator,
+        MenuShowCursorHalo,
         MenuCursorHighlight,
         MenuCursorDisplay,
         MenuCursorDisplaySoft,
@@ -147,9 +147,10 @@ internal static class I18n
         [I18nKey.MenuDragModifierAlt]      = ("Alt", "Alt"),
         [I18nKey.MenuDragModifierCtrlAlt]  = ("Ctrl + Alt", "Ctrl + Alt"),
         [I18nKey.MenuCleanup]              = ("위치 기록 정리...", "Clean position history..."),
-        // 숨김 2종은 최상위에 남으므로 부모 문맥이 없다 — 대상을 라벨에 유지한다.
-        [I18nKey.MenuUserHidden]           = ("한/영 배지 숨김", "Hide badge"),
-        [I18nKey.MenuCursorIndicator]      = ("커서 헤일로 숨김", "Hide cursor halo"),
+        // 표시 토글 2종은 최상위에 남으므로 부모 문맥이 없다 — 대상을 라벨에 유지한다. 체크 = 지금 보이는 중
+        // (2026-12-10 — 「…숨김」 + 체크=숨김 에서 뒤집었다: 숨김에 체크가 붙는 이중 부정이 읽기 어려웠다, 사용자 요청).
+        [I18nKey.MenuShowBadge]            = ("한/영 배지 표시", "Show badge"),
+        [I18nKey.MenuShowCursorHalo]       = ("커서 헤일로 표시", "Show cursor halo"),
         [I18nKey.MenuCursorHighlight]      = ("전환 강조", "Transition highlight"),
         // "표시" 는 켜고 끄는 스위치로 읽혔다 — 실제로는 아래 3종 선명도 선택이라 이름을 맞췄다.
         [I18nKey.MenuCursorDisplay]        = ("선명도", "Sharpness"),
@@ -294,8 +295,8 @@ internal static class I18n
     public static string MenuDragModifierAlt      => Get(I18nKey.MenuDragModifierAlt);
     public static string MenuDragModifierCtrlAlt  => Get(I18nKey.MenuDragModifierCtrlAlt);
     public static string MenuCleanup              => Get(I18nKey.MenuCleanup);
-    public static string MenuUserHidden           => Get(I18nKey.MenuUserHidden);
-    public static string MenuCursorIndicator      => Get(I18nKey.MenuCursorIndicator);
+    public static string MenuShowBadge            => Get(I18nKey.MenuShowBadge);
+    public static string MenuShowCursorHalo       => Get(I18nKey.MenuShowCursorHalo);
     public static string MenuCursorHighlight      => Get(I18nKey.MenuCursorHighlight);
     public static string MenuCursorDisplay        => Get(I18nKey.MenuCursorDisplay);
     public static string MenuCursorDisplaySoft    => Get(I18nKey.MenuCursorDisplaySoft);

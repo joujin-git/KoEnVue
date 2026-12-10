@@ -81,21 +81,22 @@ public class BadgeContextMenuTests
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
-    public void 되돌릴_경로가_없으면_배지_숨김_항목은_회색이다(bool canUndoHide, bool expectGrayed)
+    public void 되돌릴_경로가_없으면_배지_표시_항목은_회색이다(bool canUndoHide, bool expectGrayed)
     {
         // 트레이 아이콘이 등록돼 있지 않으면 메뉴는 배지 오른쪽 클릭으로만 열린다 — 여기서 배지를 숨기면 되돌릴 화면 경로가 없었다
-        // (릴리즈 리뷰 2026-12-10). 기준은 설정값이 아니라 실제 등록 여부다(호출자가 Tray.IsIconRegistered 를 넘긴다).
-        uint flags = KoEnVue.App.UI.Tray.UserHiddenMenuFlags(new KoEnVue.App.Models.AppConfig(), canUndoHide);
+        // (릴리즈 리뷰 2026-12-10). 기준은 설정값이 아니라 등록 성공 상태다(호출자가 Tray.IsIconRegistered 를 넘긴다).
+        uint flags = KoEnVue.App.UI.Tray.BadgeShownMenuFlags(new KoEnVue.App.Models.AppConfig(), canUndoHide);
         Assert.Equal(expectGrayed, (flags & Win32Constants.MF_GRAYED) != 0);
-        Assert.Equal(0u, flags & Win32Constants.MF_CHECKED);   // 보이는 배지에서 연 메뉴 — 체크 없음
+        // 라벨이 「한/영 배지 표시」 라 체크 = 지금 보이는 중 (2026-12-10 — 「숨김」 + 체크=숨김 에서 뒤집음).
+        Assert.NotEqual(0u, flags & Win32Constants.MF_CHECKED);
     }
 
     [Fact]
-    public void 이미_숨김이면_해제_방향은_막지_않는다()
+    public void 숨김_상태면_체크가_없고_다시_표시하는_방향은_막지_않는다()
     {
-        uint flags = KoEnVue.App.UI.Tray.UserHiddenMenuFlags(
+        uint flags = KoEnVue.App.UI.Tray.BadgeShownMenuFlags(
             new KoEnVue.App.Models.AppConfig { UserHidden = true }, canUndoHide: false);
-        Assert.NotEqual(0u, flags & Win32Constants.MF_CHECKED);
+        Assert.Equal(0u, flags & Win32Constants.MF_CHECKED);
         Assert.Equal(0u, flags & Win32Constants.MF_GRAYED);
     }
 }
