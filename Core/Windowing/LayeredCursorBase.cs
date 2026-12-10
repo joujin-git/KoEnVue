@@ -128,7 +128,7 @@ internal sealed class LayeredCursorBase : IDisposable
     }
 
     /// <summary>
-    /// 윈도우는 항상 WS_VISIBLE 상태 유지 (CreateCursorOverlayWindow 에서 박음) — Hide 시 SW_HIDE 가
+    /// 윈도우는 항상 WS_VISIBLE 상태 유지 (CreateCursorOverlayWindow 가 생성 직후 SW_SHOWNA 로 1회 표시) — Hide 시 SW_HIDE 가
     /// 아닌 SourceConstantAlpha=0 으로 UpdateLayeredWindow 호출해 시각만 완전 투명. z-order 변경 0
     /// → 트레이 메뉴 modal loop 안에서 호출되어도 메뉴 dismiss 트리거 안 함.
     /// 임시 투명 블리트는 <see cref="_displayAlpha"/> 를 바꾸지 않는다.
@@ -139,9 +139,15 @@ internal sealed class LayeredCursorBase : IDisposable
         // 실패하면(GDI 압박·300% 큰 bbox) 옛 DIB 는 남고 _currentWidth 만 0 이라, 예전 가드는 숨김 블리트를
         // 건너뛰어 마지막 헤일로 프레임이 화면에 고착됐다 — 이 창은 SW_HIDE 없이 알파 0 블리트로만 숨는다
         // (bug-hunt 2026-11-04 확정 #6).
+        BlitTransparent();
+        _isVisible = false;
+    }
+
+    /// <summary>선택된 DIB 크기로 알파 0 블리트 — 이 창의 유일한 숨김 수단(<see cref="Hide"/>·<see cref="Render"/> 실패 경로 공용).</summary>
+    private void BlitTransparent()
+    {
         if (_hwnd != IntPtr.Zero && _dibWidth > 0)
             BlitOverlay(_lastX, _lastY, _dibWidth, _dibHeight, 0, updateDisplayAlpha: false);
-        _isVisible = false;
     }
 
     /// <summary>
@@ -160,16 +166,26 @@ internal sealed class LayeredCursorBase : IDisposable
     /// UpdateLayeredWindow. flip-flop 가드 — 동일 스타일이면 DIB 재생성 스킵 + 블리트만.
     /// 블리트 알파는 <see cref="_displayAlpha"/> (UpdateAlpha 로 설정).
     /// </summary>
-    public void Render(CursorStyle style)
+    /// <returns>
+    /// 그렸으면 true. DIB 재생성이 실패하면(캐시 무효화 직후 GDI 압박) 마지막 프레임을 투명 블리트로 지우고 false — 종전엔 그냥
+    /// 반환해 이 창이 WS_VISIBLE·알파 255 인 채 직전 프레임을 옛 자리에 topmost 로 남겼다(Hide 경로만 고친 확정 #6 의 잔여,
+    /// bug-hunt 2026-12-10). 호출자는 false 면 가시 상태로 치지 않아야 다음 호출이 다시 시도한다.
+    /// </returns>
+    public bool Render(CursorStyle style)
     {
         if (_lastRenderedStyle is CursorStyle prev && prev == style)
         {
             BlitOverlay(_lastX, _lastY, _currentWidth, _currentHeight, _displayAlpha, updateDisplayAlpha: false);
-            return;
+            return true;
         }
 
-        if (!PaintDib(style)) return;
+        if (!PaintDib(style))
+        {
+            BlitTransparent();
+            return false;
+        }
         BlitOverlay(_lastX, _lastY, _currentWidth, _currentHeight, _displayAlpha, updateDisplayAlpha: false);
+        return true;
     }
 
     public void UpdateAlpha(byte alpha)

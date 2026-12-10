@@ -14,7 +14,9 @@ namespace KoEnVue.Core.Logging;
 /// </summary>
 internal static class Logger
 {
-    private static LogLevel _logLevel = LogLevel.Warning;
+    // 메인 스레드(리로드·트레이·상세 설정)가 쓰고 감지·워커 스레드가 매 로그 호출에서 읽는다 — volatile (bug-hunt 2026-12-10,
+    // Program.cs 의 「ARM64 weak memory model 방어」 규칙과 같은 기준).
+    private static volatile LogLevel _logLevel = LogLevel.Warning;
 
     // 비동기 파일 로깅
     private static readonly ConcurrentQueue<string> _logQueue = new();

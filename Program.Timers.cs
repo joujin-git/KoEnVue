@@ -1,5 +1,6 @@
 using KoEnVue.App.Config;
 using KoEnVue.App.Messaging;
+using KoEnVue.App.Models;
 using KoEnVue.App.UI;
 using KoEnVue.Core.Logging;
 using KoEnVue.Core.Native;
@@ -114,8 +115,10 @@ internal static partial class Program
         _lastCapsLockState = current;
         Logger.Debug($"CapsLock: {(current ? "ON" : "OFF")}");
         Overlay.SetCapsLock(current);
-        if (_indicatorVisible)
-            Animation.RefreshColor(_lastImeState, ResolveCurrent());
+        // 표시 경로라 글로벌 폴백(ResolveCurrent)을 쓰지 않는다 — 주인 앱이 막 꺼진 필터 히스테리시스 구간에 토글하면 꺼진 앱 위에
+        // 글로벌 스타일 배지를 그렸다 (bug-hunt 2026-12-10). 꺼졌으면 감지 루프의 숨김이 곧 도착한다.
+        if (_indicatorVisible && TryResolveCurrent(out AppConfig resolved))
+            Animation.RefreshColor(_lastImeState, resolved);
 
         // 커서 헤일로도 CAPS 토글에 따라 Outer 원 표시/숨김 + 색상 갱신
         if (_config.CursorIndicatorEnabled)

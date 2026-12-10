@@ -620,6 +620,10 @@ internal static partial class Tray
                 {
                     AppConfig newAdminConfig = config with { AdminElevation = !shown.AdminElevation };
                     updateConfig(newAdminConfig);
+                    // 종료는 여기서 이미 정해졌다 — 표식을 아래 대기·안내 상자 **앞에** 세운다 (bug-hunt 2026-12-10). 그 모달 대기 중
+                    // 안내대로 다시 실행하면 두 번째 인스턴스의 WM_APP_ACTIVATE 가 디스패치되는데, 이 표식이 없으면 「살아 있음」
+                    // 응답을 받은 새 인스턴스가 끝나고 이어 이쪽도 끝나 실행 중인 KoEnVue 가 0개가 됐다(Program.WndProcCore 참조).
+                    ExitRequested = true;
                     // schtasks 의 RunLevel 즉시 갱신 — 등록 안 됐으면 noop.
                     StartupTaskManager.ReregisterIfAdminChanged(newAdminConfig);
 
@@ -631,13 +635,15 @@ internal static partial class Tray
                 break;
 
             // --- 기본 위치: 현재 위치로 설정 ---
+            // 어느 모드의 기본 위치를 다룰지는 「어느 값」 질문이다 — 메뉴를 그릴 때 본 모드(shown)로 정한다 (bug-hunt 2026-12-10).
+            // 현재 값으로 정하면 메뉴가 열린 사이 리로드로 위치 모드가 바뀐 경우 사용자가 보지 않은 모드의 기본 위치를 지우거나 덮었다.
             case IDM_DEFAULT_POS_SET_CURRENT:
-                SetDefaultPositionToCurrent(config, hwndForeground, updateConfig);
+                SetDefaultPositionToCurrent(config, EffectivePositionMode(shown, hwndForeground), hwndForeground, updateConfig);
                 break;
 
             // --- 기본 위치: 초기화 ---
             case IDM_DEFAULT_POS_RESET:
-                if (EffectivePositionMode(config, hwndForeground) == PositionMode.Window)
+                if (EffectivePositionMode(shown, hwndForeground) == PositionMode.Window)
                     updateConfig(config with { DefaultIndicatorPositionRelative = null });
                 else
                     updateConfig(config with { DefaultIndicatorPosition = null });
@@ -844,10 +850,10 @@ internal static partial class Tray
     /// 고정 모드 → work area 기준, 창 기준 모드 → 포그라운드 창 기준.
     /// 인디가 한 번도 표시된 적이 없으면 경고.
     /// </summary>
-    private static void SetDefaultPositionToCurrent(AppConfig config, IntPtr hwndForeground,
+    private static void SetDefaultPositionToCurrent(AppConfig config, PositionMode shownMode, IntPtr hwndForeground,
         Action<AppConfig> updateConfig)
     {
-        if (EffectivePositionMode(config, hwndForeground) == PositionMode.Window)
+        if (shownMode == PositionMode.Window)
         {
             RelativePositionConfig? rel =
                 Overlay.ComputeRelativeFromCurrentPosition(hwndForeground);

@@ -260,20 +260,26 @@ internal static partial class Program
     /// </summary>
     private static IntPtr CreateCursorOverlayWindow()
     {
-        // WS_VISIBLE 처음부터 박음 — 이후 ShowWindow 호출이 일체 없어야 z-order 변경 0 → 트레이
-        // 메뉴 modal loop 안에서 cursor 가 표시되어도 메뉴 dismiss 트리거 안 함.
+        // 생성 직후 한 번만 보이게 하고, 이후 ShowWindow 호출은 일체 없다 — 표시·숨김은 알파 블리트로만 한다(z-order 변경 0 →
+        // 트레이 메뉴 modal loop 안에서 cursor 가 표시되어도 메뉴 dismiss 트리거 안 함).
+        // **WS_VISIBLE 로 만들지 않고 SW_SHOWNA 로 보인다** (bug-hunt 2026-12-10). WS_VISIBLE 생성은 WS_EX_NOACTIVATE 창도
+        // 활성화한다(실측) — 탐색기에서 실행한 직후나 트레이 메뉴 명령 직후처럼 우리 스레드가 포그라운드 권한을 가진 때 만들면 보이지
+        // 않는 헤일로 창이 포그라운드가 됐고, 감지 루프는 그 창을 자기 창으로 보고 틱을 건너뛰어 사용자가 다른 창을 누를 때까지
+        // 배지가 뜨지 않았다. SW_SHOWNA 는 활성화하지 않는다(같은 실측의 대조군).
         // WS_EX_TOPMOST 의도적 제거 (위 주석 참조) — CursorOverlay.RenderAtCursor 가 첫 표시 시 명시 set.
         IntPtr hwnd = User32.CreateWindowExW(
             Win32Constants.WS_EX_LAYERED
                 | Win32Constants.WS_EX_TOOLWINDOW
                 | Win32Constants.WS_EX_NOACTIVATE | Win32Constants.WS_EX_TRANSPARENT,
             _registeredOverlayClassName, "",
-            Win32Constants.WS_POPUP | Win32Constants.WS_VISIBLE,
+            Win32Constants.WS_POPUP,
             0, 0, 0, 0,
             IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
 
         if (hwnd == IntPtr.Zero)
             Logger.Error("Failed to create cursor overlay window");
+        else
+            User32.ShowWindow(hwnd, Win32Constants.SW_SHOWNA);
 
         return hwnd;
     }

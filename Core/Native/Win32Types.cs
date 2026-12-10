@@ -269,6 +269,8 @@ internal static class Win32Constants
     public const int SW_HIDE             = 0;
     public const int SW_SHOWNORMAL       = 1;
     public const int SW_SHOW             = 5;
+    /// <summary>표시만 하고 활성화하지 않는다. <c>SW_SHOW</c> 와 <c>WS_VISIBLE</c> 생성은 <c>WS_EX_NOACTIVATE</c> 창도 활성화한다.</summary>
+    public const int SW_SHOWNA           = 8;
 
     // --- System Metrics ---
     public const int SM_CYCAPTION        = 4;

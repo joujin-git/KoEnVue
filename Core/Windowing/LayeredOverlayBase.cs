@@ -53,6 +53,12 @@ internal sealed class LayeredOverlayBase : IDisposable
     private int _currentWidth;
     private int _currentHeight;
 
+    // 화면에 마지막으로 **실제로 블리트한** DIB 의 기본 크기 (강조 팝 확대 전). _currentWidth/Height 는 드래그 중 중첩 실행된
+    // 처리기(리로드·DPI·표시)가 블리트 없이 바꾸거나 캐시 무효화·DIB 재생성 실패로 0 이 될 수 있어, 드롭 좌표를 환산하는
+    // EndDrag 는 화면의 창과 짝이 맞는 이 값을 쓴다 (bug-hunt 2026-12-10).
+    private int _blitBaseWidth;
+    private int _blitBaseHeight;
+
     // 기본 크기 (DPI 미적용)
     private int _baseWidth;
     private int _baseHeight;
@@ -189,10 +195,24 @@ internal sealed class LayeredOverlayBase : IDisposable
         // (릴리즈 리뷰 2026-08-01 확정 #10·#13·#19).
         _hidePendingDuringDrag = false;
 
-        UpdateDpiFromPoint(x, y);
+        (int dpiRefX, int dpiRefY) = DpiReferencePoint(x, y);
+        UpdateDpiFromPoint(dpiRefX, dpiRefY);
         _lastX = x;
         _lastY = y;
         _isVisible = true;
+    }
+
+    /// <summary>
+    /// DPI 를 판정할 기준점. 드래그 중이면 넘겨받은 좌표 대신 **지금 창의 왼쪽 위**다 — <see cref="HandleDragDpiChange"/> 와 같은
+    /// 기준 (bug-hunt 2026-12-10). 드래그 중에도 sizemove 루프가 리로드·한/영·DPI 처리기를 디스패치하는데, 그 처리기들은 드래그 전
+    /// 좌표(앱 저장 위치·_lastX)를 넘긴다. 그 좌표로 엔진 DPI 를 되돌리면 배율이 다른 모니터로 끌고 온 배지의 화면 크기와 엔진 캐시가
+    /// 어긋나, 이후 WM_MOVING 의 DPI 재렌더가 「같은 DPI」 로 보고 건너뛰어 다른 배율 비트맵이 드롭까지 남았다.
+    /// </summary>
+    private (int x, int y) DpiReferencePoint(int x, int y)
+    {
+        if (_isDragging && _hwndOverlay != IntPtr.Zero && User32.GetWindowRect(_hwndOverlay, out RECT rc))
+            return (rc.Left, rc.Top);
+        return (x, y);
     }
 
     /// <summary>
@@ -392,8 +412,9 @@ internal sealed class LayeredOverlayBase : IDisposable
         // Render)가 옛 DPI 로 DIB 를 그렸다 — WM_DPICHANGED/DISPLAYCHANGE/POWERBROADCAST 경로는 다음
         // Show 전까지 자가치유되지 않는다. GetMonitorFromPoint 는 MONITOR_DEFAULTTONEAREST 라 인디
         // 미표시(_lastX/Y=0)·모니터 분리 상황에서도 가장 가까운 모니터로 안전 폴백. config 변경(같은
-        // 모니터)이면 동일 스케일이 반환돼 DPI 분기가 안 일어난다(무해).
-        UpdateDpiFromPoint(_lastX, _lastY);
+        // 모니터)이면 동일 스케일이 반환돼 DPI 분기가 안 일어난다(무해). 드래그 중이면 지금 창 위치 기준(DpiReferencePoint).
+        (int dpiRefX, int dpiRefY) = DpiReferencePoint(_lastX, _lastY);
+        UpdateDpiFromPoint(dpiRefX, dpiRefY);
 
         // 폰트 패밀리/라벨 측정 캐시는 DPI 동일(설정만 변경) 경로에서도 강제 무효화한다. UpdateDpiFromPoint
         // 는 DPI 가 실제 바뀐 경우에만 DIB/폰트scale/라벨폭 캐시를 리셋하므로 여기서 항상 보강한다.
@@ -459,9 +480,13 @@ internal sealed class LayeredOverlayBase : IDisposable
         {
             // 강조 팝으로 확대된 채 드래그가 시작되면 창 사각형이 기본 크기보다 크다. 그 왼쪽 위를 그대로 저장하면 놓는 순간
             // 기본 크기로 줄며 중심이 (배율-1)·폭/2 만큼 어긋난 자리가 저장됐다 (bug-hunt 2026-11-05). 같은 중심의 기본 크기
-            // 사각형으로 환산한다 — 크기가 같으면 종전과 같은 값이다.
-            _lastX = rc.Left + ((rc.Right - rc.Left) - _currentWidth) / 2;
-            _lastY = rc.Top + ((rc.Bottom - rc.Top) - _currentHeight) / 2;
+            // 사각형으로 환산한다 — 크기가 같으면 종전과 같은 값이다. 기본 크기는 **화면에 올린 DIB 의 것**이다(_blitBase*):
+            // 엔진 캐시(_currentWidth)는 드래그 중 리로드·DPI 처리기가 블리트 없이 바꾸거나 DIB 재생성 실패로 0 이 될 수 있어,
+            // 창 폭과 섞으면 그 차이의 절반만큼 어긋난 자리가 저장됐다 (bug-hunt 2026-12-10).
+            int baseW = _blitBaseWidth > 0 ? _blitBaseWidth : _currentWidth;
+            int baseH = _blitBaseHeight > 0 ? _blitBaseHeight : _currentHeight;
+            _lastX = rc.Left + ((rc.Right - rc.Left) - baseW) / 2;
+            _lastY = rc.Top + ((rc.Bottom - rc.Top) - baseH) / 2;
         }
 
         // 드래그 중 보류된 숨김을 지금 적용 (§M). 위치를 먼저 확정한 뒤라 저장 경로는 영향받지 않는다.
@@ -571,7 +596,11 @@ internal sealed class LayeredOverlayBase : IDisposable
         RenderDibPixels(style, w, h);
 
         // _isDragging 가드를 우회하여 UpdateLayeredWindow 직접 호출
-        LayeredWindowBlit.Blit(_hwndOverlay, _memDC, x, y, w, h, _lastAlpha);
+        if (LayeredWindowBlit.Blit(_hwndOverlay, _memDC, x, y, w, h, _lastAlpha))
+        {
+            _blitBaseWidth = w;
+            _blitBaseHeight = h;
+        }
     }
 
     // ================================================================
@@ -830,6 +859,12 @@ internal sealed class LayeredOverlayBase : IDisposable
         if (_hwndOverlay == IntPtr.Zero || _memDC == IntPtr.Zero) return;
         if (_isDragging) return;  // 드래그 중 위치 충돌 방지
 
-        LayeredWindowBlit.Blit(_hwndOverlay, _memDC, x, y, displayW, displayH, alpha);
+        // displayW/H 는 강조 팝이면 확대 크기다 — 기본 크기는 지금 DIB 의 것(_blitBase* 주석). 실패한 블리트(0×0 등)는 화면을
+        // 바꾸지 않으므로 기록하지 않는다.
+        if (LayeredWindowBlit.Blit(_hwndOverlay, _memDC, x, y, displayW, displayH, alpha))
+        {
+            _blitBaseWidth = _currentWidth;
+            _blitBaseHeight = _currentHeight;
+        }
     }
 }

@@ -28,12 +28,10 @@ internal static class DetectionService
         public bool WindowMoving;
 
         /// <summary>
-        /// 이번 이동에 대해 <c>WM_HIDE_INDICATOR</c> 를 이미 보냈는가 (bug-hunt 3차 J).
-        /// <see cref="WindowMoving"/> 과 분리한 이유는 그 하나가 「이동 중」과 「HIDE 를 보냈다」를
-        /// 겸하면, 배지가 화면에 올라오는 찰나(플래그가 아직 false 인 구간)에 이동을 처음 관측한
-        /// 틱에서 <b>HIDE 없이 래치만 서고 재시도 경로가 사라지기</b> 때문이다.
+        /// <see cref="LastWindowFrame"/> 이 낡았다 — 창 기준 모드가 아닌 동안에는 기준 프레임을 갱신하지 않으므로, 창 기준으로
+        /// 돌아오는 첫 틱이 이동 판정 없이 다시 심는다 (bug-hunt 2026-12-10, <see cref="TrackWindowMove"/>).
         /// </summary>
-        public bool HideSentForMove;
+        public bool WindowFrameStale;
         public bool LastFiltered;
         public int FilteredStreak;   // 연속 filtered 폴링 수 — HIDE 디바운스(flip-flop 흡수)용
         public ImeState LastImeState;
@@ -97,6 +95,13 @@ internal static class DetectionService
     /// 앞(가장 오래 다시 판정되지 않은 창)부터 버린다. 파괴된 창은 먼저 정리한다. 처음 넣은 순서로만 버리던 때는 전체화면 앱처럼
     /// 계속 유효한 판정이 다시는 쓰이지 않을 항목(닫힌 창)에 밀려났다(릴리즈 리뷰 3회차 2026-11-05). 필터 확정 분기는 그 창이 앞에
     /// 있는 동안 매 틱 다시 판정하므로, 지금 쓰이는 판정은 늘 맨 뒤에 있다.
+    ///
+    /// <para>
+    /// <b>호출자는 <c>WM_HIDE_INDICATOR</c> 를 post 하기 전에 부른다</b> (bug-hunt 2026-12-10). 메인 스레드의 훅 경로는 이 판정만
+    /// 보고 표시를 막는데, 예전엔 모든 숨김 분기가 HIDE 를 먼저 보내고 판정을 나중에 게시했다 — 그 사이(목록 재구성·IsWindow
+    /// 최대 8회) 감지 스레드가 선점되면 HIDE 를 처리한 메인이 아직 빈 판정을 보고, 그 틈에 누른 한/영이 방금 숨긴 배지를 다시
+    /// 띄웠다. 판정을 먼저 쓰면 HIDE 를 본 메인은 반드시 판정도 본다(표시 쪽 MarkShowable → post 와 같은 순서).
+    /// </para>
     /// </summary>
     private static void MarkSuppressed(IntPtr hwnd)
     {
@@ -393,6 +398,8 @@ internal static class DetectionService
         // 위에서만 숨김 — 바탕화면 위는 둘 다 표시.
         if (OverlaySuppressProbe.IsPointerOverSuppressSurface(cfg, OverlaySuppressTarget.Badge))
         {
+            // 판정을 **먼저** 게시하고 HIDE 를 보낸다 — 아래 MarkSuppressed 주석 참조.
+            MarkSuppressed(hwndForeground);
             if (host.IsIndicatorVisible())
             {
                 if (!state.LastFiltered)
@@ -402,7 +409,6 @@ internal static class DetectionService
                 User32.PostMessageW(state.HwndMain, AppMessages.WM_HIDE_INDICATOR,
                     IntPtr.Zero, IntPtr.Zero);
             }
-            MarkSuppressed(hwndForeground);
             // 파생 캐시(프로세스명·창 프레임)를 hwnd 와 **함께** 갱신한다. 종전에는 여기서
             // LastHwndForeground 만 앞당겨 세웠는데, UpdateForegroundProcessCache 는 그 필드 하나만
             // 보고 조기 반환하므로 필터가 풀린 뒤에도 이름과 프레임이 **영원히 이전 앱 값**으로
@@ -443,6 +449,7 @@ internal static class DetectionService
             // 필터 확정(연속 N폴링) — PR-26: 레벨 트리거(_indicatorVisible).
             // LastFiltered 는 중복 억제·foregroundChanged 유도용으로만 유지(PRD §7.2).
             // UserHidden 등 외부 경로로 인디가 다시 켜져도 필터 대상에 머무는 한 HIDE 재전송.
+            MarkSuppressed(hwndForeground);   // HIDE 보다 먼저 — MarkSuppressed 주석 참조
             if (host.IsIndicatorVisible())
             {
                 if (!state.LastFiltered)
@@ -452,7 +459,6 @@ internal static class DetectionService
                 User32.PostMessageW(state.HwndMain, AppMessages.WM_HIDE_INDICATOR,
                     IntPtr.Zero, IntPtr.Zero);
             }
-            MarkSuppressed(hwndForeground);
             // 위 Pointer suppress 분기와 같은 이유로 파생 캐시를 함께 갱신한다 (확정 #5).
             UpdateForegroundProcessCache(ref state, hwndForeground);
             state.LastHwndForeground = hwndForeground;
@@ -488,7 +494,6 @@ internal static class DetectionService
             ? frame
             : default;
         state.WindowMoving = false;
-        state.HideSentForMove = false;
         return leavingSystemInput;
     }
 
@@ -516,12 +521,12 @@ internal static class DetectionService
             && DefaultConfig.IsSystemInputProcess(state.LastForegroundProcessName)
             && Dwmapi.IsCloaked(hwndForeground))
         {
+            MarkSuppressed(hwndForeground);   // HIDE 보다 먼저 — MarkSuppressed 주석 참조
             if (host.IsIndicatorVisible())
             {
                 User32.PostMessageW(state.HwndMain, AppMessages.WM_HIDE_INDICATOR,
                     IntPtr.Zero, IntPtr.Zero);
             }
-            MarkSuppressed(hwndForeground);
             state.LastHwndForeground = hwndForeground;
             state.LastHwndFocus = hwndFocus;
             state.LastSystemInputFrame = default;
@@ -535,9 +540,9 @@ internal static class DetectionService
             && !DefaultConfig.IsSystemInputProcess(state.LastForegroundProcessName)
             && host.IsIndicatorVisible())
         {
+            MarkSuppressed(hwndForeground);   // HIDE 보다 먼저 — MarkSuppressed 주석 참조
             User32.PostMessageW(state.HwndMain, AppMessages.WM_HIDE_INDICATOR,
                 IntPtr.Zero, IntPtr.Zero);
-            MarkSuppressed(hwndForeground);
             // lastHwndForeground 미갱신 → 다음 틱에서 foreground 변경 감지 → 새 앱에 배지 표시
             state.LastHwndFocus = hwndFocus;
             state.LastSystemInputFrame = default;
@@ -587,32 +592,41 @@ internal static class DetectionService
             if (state.WindowMoving)
             {
                 state.WindowMoving = false;
-                state.HideSentForMove = false;
                 foregroundChanged = true;
             }
+            // 이 모드에서는 기준 프레임을 갱신하지 않는다 — 그동안 창을 옮긴 뒤 창 기준으로 바뀌면(트레이 「위치 모드」·리로드·
+            // 제목 매칭 프로필) 낡은 기준과 비교해 가만히 있는 창을 '이동'으로 보고 배지를 한 번 껐다 켰다 (bug-hunt 2026-12-10).
+            state.WindowFrameStale = true;
             return;
         }
 
         if (DefaultConfig.IsSystemInputProcess(state.LastForegroundProcessName)
-            || foregroundChanged
             || !Dwmapi.TryGetVisibleFrame(hwndForeground, out RECT windowFrame))
             return;
+
+        // 포그라운드 변경 틱(필터 해제 포함)은 위치를 새로 잡는 틱이라 이동을 판정하지 않는다 — 대신 기준을 지금 프레임으로 다시
+        // 심는다. 같은 창의 필터 해제(제목 표시줄 메뉴의 「최대화」 등)는 UpdateForegroundProcessCache 가 기준을 다시 잡지 않아,
+        // 다음 틱이 필터 전 기준과 비교해 거짓 이동으로 봤다 (bug-hunt 2026-12-10). 창 기준 모드로 막 돌아온 틱도 같다.
+        if (foregroundChanged || state.WindowFrameStale)
+        {
+            state.LastWindowFrame = windowFrame;
+            state.WindowFrameStale = false;
+            return;
+        }
 
         bool rectChanged = !RectsEqual(windowFrame, state.LastWindowFrame);
 
         if (rectChanged)
         {
-            // **HIDE 전송 여부는 별도 래치다** (bug-hunt 3차 J). 종전에는 `!state.WindowMoving` 이
-            // 그 역할을 겸했는데, `IsIndicatorVisible()` 은 배지가 화면에 올라오는 동안 아직
-            // false 다 — G4 이후 그 플래그는 `Animation.TriggerShow` 가 **반환한 뒤에** 대입되기
-            // 때문이다. 그 찰나에 이동을 처음 관측하면 HIDE 를 건너뛴 채 래치만 서고, 다음 틱부터는
-            // `!WindowMoving` 이 false 라 **재시도 자체가 사라져** 드래그 내내 배지가 옛 좌표에
-            // 남았다. 이제 실제로 보낸 경우에만 래치가 서므로 다음 틱이 만회한다.
-            if (host.IsIndicatorVisible() && !state.HideSentForMove)
+            // **레벨 트리거다** — 보이는 동안 매 이동 틱 HIDE 를 보낸다 (bug-hunt 2026-12-10, 필터·모달 경로와 같은 규칙). 이동 1회에
+            // 한 번만 보내던 래치(3차 J)는 이동 도중 다른 경로(포커스 변경·리로드의 강제 표시)가 배지를 다시 띄우면 이동이 끝날 때까지
+            // 다시 숨기지 않아, 배지가 창을 따라가지 않고 중간 좌표에 박혔다. 레벨 트리거는 3차 J 의 원래 문제(배지가 막 올라오는
+            // 찰나라 IsIndicatorVisible 이 아직 false 인 틱)도 다음 틱이 그대로 만회한다. 판정은 HIDE 보다 먼저 게시한다.
+            MarkSuppressed(hwndForeground);
+            if (host.IsIndicatorVisible())
             {
                 User32.PostMessageW(state.HwndMain, AppMessages.WM_HIDE_INDICATOR,
                     IntPtr.Zero, IntPtr.Zero);
-                state.HideSentForMove = true;
             }
             state.WindowMoving = true;
             state.LastWindowFrame = windowFrame;
@@ -621,7 +635,6 @@ internal static class DetectionService
         {
             // 창 이동 멈춤 → 새 위치에서 배지 재표시
             state.WindowMoving = false;
-            state.HideSentForMove = false;
             foregroundChanged = true;
         }
     }

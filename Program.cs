@@ -71,6 +71,18 @@ internal static partial class Program
     private static IntPtr _dragTargetHwnd;
     private static string _dragTargetProcess = "";
 
+    // 드래그 스냅 설정은 시작(WM_ENTERSIZEMOVE) 때 값으로 고정한다 (bug-hunt 2026-12-10). 스냅 후보 창 목록은 시작 때의
+    // snap_to_windows 로 모으는데 WM_MOVING 이 매 틱 라이브 값을 넘겨, 드래그 중 리로드로 켜지면 빈 후보로 돌아 창에 붙지 않았다.
+    // 메인 스레드 전용.
+    private static bool _dragSnapToWindows;
+    private static int _dragSnapGapPx;
+
+    // 설정 **파일에서 들어온** 변경의 세대 — 핫 리로드(HandleConfigChangedCore)와 저장 병합(SaveAndSync)에서만 올린다. 트레이
+    // 메뉴를 열 때 값을 기록해 두고, 메뉴 위에서 숨긴 배지를 되돌릴지 판정한다(HandleRestoreIndicator, bug-hunt 2026-12-10).
+    // 메뉴 명령·테마 「시스템」 색 재적용은 필터 판정을 바꾸지 않으므로 올리지 않는다. 메인 스레드 전용.
+    private static int _fileConfigGeneration;
+    private static int _fileConfigGenerationAtMenuOpen;
+
     // 포그라운드 윈도우 + 앱별 위치 (메인 스레드 전용)
     private static IntPtr _lastForegroundHwnd;
     private static string _currentProcessName = "";
@@ -392,16 +404,21 @@ internal static partial class Program
         Animation.Initialize(_hwndMain, _hwndOverlay, _config,
             onHidden: static () => _indicatorVisible = false);
 
+        // 9b-0. CAPS LOCK 초기값 — 9b 보다 **먼저** 읽는다 (bug-hunt 2026-12-10). 9b 의 블로킹 NIM_ADD 대기 중 sent 로 끼어든
+        //     WM_SETTINGCHANGE(theme=system)가 커서 헤일로를 먼저 만들 수 있는데(EnableCursorOverlay 주석), 그때 넘기는 이 값이
+        //     정적 기본값 false 였다. 그 뒤 실제 값이 들어와도 헤일로에는 알리지 않고 폴러도 변화로 보지 않아, CapsLock 을 켠 채
+        //     시작하면 헤일로에만 CapsLock 바깥 원이 없었다.
+        _lastCapsLockState = (User32.GetKeyState(Win32Constants.VK_CAPITAL) & 1) != 0;
+
         // 9b. 트레이 아이콘 초기화
         Tray.Initialize(_hwndMain, _lastImeState, _config);
 
         // 9c. (시작 프로그램 태스크 경로 동기화는 12 의 RunBootSideEffects 로 옮겼다 — 기본값으로 시작했으면 미룬다, 0b-0.)
 
-        // 9d. CAPS LOCK 폴링 타이머 시작 (200ms, 메인 스레드)
+        // 9d. CAPS LOCK 폴링 타이머 시작 (200ms, 메인 스레드) — 초기값은 9b-0 에서 읽었다.
         //     GetKeyState는 calling thread 입력 상태를 읽기 때문에 메시지 큐가 있는 메인 스레드에서만
         //     신뢰할 수 있다 → 감지 스레드(80ms 폴러) 대신 WM_TIMER로 분리. Overlay.Initialize가
         //     동일한 초기값을 _capsLockOn에 주입하므로 첫 틱에 중복 UpdateColor가 발생하지 않는다.
-        _lastCapsLockState = (User32.GetKeyState(Win32Constants.VK_CAPITAL) & 1) != 0;
         User32.SetTimer(_hwndMain, AppMessages.TIMER_ID_CAPS, DefaultConfig.CapsLockPollMs, IntPtr.Zero);
 
         // 9e. 커서 헤일로 — config.CursorIndicatorEnabled = true 일 때만 윈도우 + 엔진 + 폴링 타이머
@@ -541,7 +558,10 @@ internal static partial class Program
             case AppMessages.WM_APP_ACTIVATE:
                 // 두 번째 인스턴스는 SendMessageTimeout 으로 이 값을 받아 "기존 인스턴스가 살아 있다" 를 확인한다 — 종료 중이면
                 // 0 을 돌려줘 그쪽이 뮤텍스를 이어받게 한다(Program.Bootstrap.NotifyExistingInstance).
-                if (_stopping) return IntPtr.Zero;
+                // **종료가 결정됐지만 루프가 아직 도는 구간도 종료 중이다** (bug-hunt 2026-12-10). 트레이 「관리자 권한」 토글은 종료를
+                // 정한 뒤 안내 상자를 띄우는데, 그 상자가 떠 있는 동안 안내대로 다시 실행하면 이 메시지가 상자의 모달 루프에서
+                // 처리돼 ack 를 받은 새 인스턴스가 조용히 끝났고, 이어 상자를 닫으면 이쪽도 끝나 실행 중인 KoEnVue 가 0개가 됐다.
+                if (_stopping || Tray.ExitRequested) return IntPtr.Zero;
                 HandleActivateRequest();
                 return AppMessages.ActivateAck;
 
@@ -636,6 +656,10 @@ internal static partial class Program
                     // 핸들 필드를 여기서 Zero 로 내린 뒤로는 1a 의 `_hwndMain != Zero` 가드에 걸려 WM_CLOSE 종료 경로(트레이
                     // 「관리자 권한」 토글)에서 해제가 한 번도 불리지 않았다(bug-hunt 2026-11-05).
                     UnregisterSessionNotification(hwnd);
+                    // IME 훅도 지금 푼다 (bug-hunt 2026-12-10). 훅 콜백은 RegisterHook 때 복사한 메인 창 핸들로 post 하는데 그 사본은
+                    // 0 으로 내려가지 않아, WM_QUIT 까지 남은 디스패치·OnProcessExit 의 Join 펌프 동안 발화한 IME 이벤트가 파괴된(또는
+                    // 재발급된) HWND 로 WM_APP 범위 메시지를 보냈다 — 위 필드 정리가 막는 것과 같은 결함. 해제는 멱등이다.
+                    ImeStatus.UnregisterHook();
                     _hwndMain = IntPtr.Zero;
                     User32.PostQuitMessage(0);
                 }
@@ -694,7 +718,7 @@ internal static partial class Program
                 {
                     RECT movingRect = Marshal.PtrToStructure<RECT>(lParam);
                     if (Overlay.HandleMoving(ref movingRect, _lastImeState,
-                            _config.SnapToWindows, DefaultConfig.SnapThresholdPx, _config.SnapGapPx))
+                            _dragSnapToWindows, DefaultConfig.SnapThresholdPx, _dragSnapGapPx))
                     {
                         Marshal.StructureToPtr(movingRect, lParam, false);
                         return (IntPtr)1;
@@ -711,7 +735,9 @@ internal static partial class Program
                     // 드래그 전 좌표로 블리트한다 (bug-hunt 2026-11-05). 끝(HandleOverlayDragEnd)에서도 한 번 더 끊는다.
                     var (dragFromX, dragFromY) = Overlay.GetLastPosition();
                     Animation.CancelMotion(dragFromX, dragFromY);
-                    Overlay.BeginDrag(_config.SnapToWindows);
+                    _dragSnapToWindows = _config.SnapToWindows;
+                    _dragSnapGapPx = _config.SnapGapPx;
+                    Overlay.BeginDrag(_dragSnapToWindows);
                 }
                 return IntPtr.Zero;
 
@@ -826,12 +852,20 @@ internal static partial class Program
             || resolved.DisplayMode == DisplayMode.Always
             || resolved.EventTriggers.OnImeChange)
             ShowIndicatorAtForeground(newState, resolved, imeChanged: true);
+        else
+            // 표시 이벤트는 아니지만(on_event + on_ime_change=false) **이미 보이는 배지**는 새 상태로 다시 그린다 (bug-hunt
+            // 2026-12-10). 종전엔 트레이·헤일로만 바뀌고 포커스 변경으로 떠 있던 배지는 표시 시간이 끝날 때까지 옛 라벨·색으로
+            // 남았다 — 비한국어 숨김이면 숨어야 할 배지가 남았다. 보이지 않으면 아무것도 하지 않는다.
+            RefreshVisibleIndicator();
     }
 
     private static void HandleFocusChanged(IntPtr newHwndFocus)
     {
         if (_config.UserHidden) return;
         if (_lastForegroundHwnd == IntPtr.Zero) return;
+        // 감지 루프가 이 창의 숨김을 확정해 두었으면 따른다 — 훅 경로(HandleImeStateChanged)와 같은 규칙 (bug-hunt 2026-12-10).
+        // 창이 움직이는 틱은 HIDE 와 함께 포커스 변경도 보내는데, 여기서 다시 띄우면 이동 도중 좌표에 배지가 남았다.
+        if (DetectionService.IsForegroundSuppressed(_lastForegroundHwnd)) return;
 
         if (!TryResolveCurrent(out AppConfig resolved)) return;
         // 좌클릭 일시 숨김 중이면 EventTriggers 와 무관하게 포커스 변경으로 재표시.
@@ -865,6 +899,11 @@ internal static partial class Program
         // 좌클릭 일시 숨김은 포커스/IME 경로에서만 해제 — POSITION_UPDATED 의 wasHidden
         // 재표시로 즉시 되살아나지 않게 한다 (창 이동 종료 등).
         if (_clickDismissed) return;
+
+        // 감지 루프가 이 창의 숨김을 확정해 두었으면 띄우지 않는다 — 창이 움직이는 도중 같은 창의 필터 구간이 풀린 틱은 숨김 판정과
+        // 위치 메시지를 함께 보내, 이동 중 좌표에 배지를 띄웠다가 다음 이동 틱이 지웠다(한 번 깜빡임, 릴리즈 리뷰 2026-12-10). 이동이
+        // 멈추는 틱이 판정을 지우고 위치 메시지를 다시 보낸다. 포커스·훅·강제 표시 경로와 같은 규칙.
+        if (DetectionService.IsForegroundSuppressed(hwndForeground)) return;
 
         // 시스템 입력 프로세스(시작 메뉴 ↔ 검색 창)는 하나의 HWND를 모드별로 재사용하면서
         // 시각적 rect만 바꾼다. 감지 스레드가 rect 변화 기반으로 이 메시지를 다시 보낸 경우
@@ -978,6 +1017,14 @@ internal static partial class Program
         if (fgPid == (uint)Environment.ProcessId)
         {
             Logger.Info("Forced show skipped: foreground is a KoEnVue dialog");
+            return;
+        }
+
+        // 감지 루프가 이 창의 숨김을 확정해 두었으면(창 이동 중 등 — 아래 라이브 재판정에 없는 조건) 띄우지 않는다
+        // (bug-hunt 2026-12-10). 그 창이 다시 통과하면 감지 루프가 판정을 지우고 위치 메시지로 띄운다.
+        if (DetectionService.IsForegroundSuppressed(hwndFg))
+        {
+            Logger.Info("Forced show skipped: detection loop holds the foreground hidden");
             return;
         }
 
@@ -1227,6 +1274,7 @@ internal static partial class Program
 
     private static void HandleConfigChangedCore()
     {
+        _fileConfigGeneration++;
         bool notifyReloadFailed;
         BeginConfigTxn();
         try
@@ -1559,6 +1607,11 @@ internal static partial class Program
         // 메시지를 디스패치한다) 그 위로 배지가 잠깐 떴다가 모달 게이트에 지워졌고, 사용자가 이미 다른 창으로 옮겼으면 옛 앱
         // 자리에 떴다(릴리즈 리뷰 2회차 2026-11-05). 포그라운드가 아직 메인 창일 때만 되돌린다.
         if (ModalDialogLoop.IsActive || User32.GetForegroundWindow() != _hwndMain) return;
+        // 필터를 다시 판정하지 않는 근거는 「메뉴를 열 때의 설정으로는 보이던 배지」 다. 메뉴의 모달 루프가 설정 파일 변경(리로드·
+        // 저장 병합)을 디스패치했으면 그 근거가 없다 — 주인 앱이 새로 차단 목록에 들어갔을 수 있다(bug-hunt 2026-12-10). 되돌리지 않고,
+        // 사용자가 원래 앱으로 돌아오는 첫 틱(감지 루프의 LastFiltered 래치)이 현재 설정으로 판정해 띄우게 둔다. 인스턴스 비교는
+        // 쓰지 않는다 — 테마 「시스템」 의 색 재적용과 메뉴 명령도 인스턴스를 바꿔, 필터와 무관한 변경에 복원이 취소됐다(릴리즈 리뷰).
+        if (_fileConfigGeneration != _fileConfigGenerationAtMenuOpen) return;
         if (_lastForegroundHwnd == IntPtr.Zero || !TryResolveCurrent(out AppConfig resolved)) return;
         ShowIndicatorAtForeground(_lastImeState, resolved, imeChanged: false);
     }
@@ -1587,6 +1640,9 @@ internal static partial class Program
         switch (mouseEvent)
         {
             case Win32Constants.WM_CONTEXTMENU:
+                // 메뉴가 이미 열려 있으면(재진입 — ShowMenu 가 거절한다) 기준을 옮기지 않는다.
+                if (!Tray.IsMenuInProgress)
+                    _fileConfigGenerationAtMenuOpen = _fileConfigGeneration;
                 Tray.ShowMenu(_hwndMain, _config, _lastForegroundHwnd);
                 break;
             case Win32Constants.WM_LBUTTONUP:
@@ -1651,6 +1707,7 @@ internal static partial class Program
             if (ReferenceEquals(saved, before)) return;
 
             Logger.Info("Config merged with on-disk edits during save; applying merged state");
+            _fileConfigGeneration++;   // 디스크의 외부 편집이 들어왔다 — 필드 주석 참조
             ApplyConfigTransition(before, saved);
         }
         finally

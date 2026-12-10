@@ -67,7 +67,10 @@ internal static class Settings
     private static int _profileCacheGeneration;
 
     // MergeProfile 고속 경로: 직렬화된 global 의 스냅샷을 캐시. global 인스턴스 바뀌면 무효화.
-    // 감지 스레드 전용 — 메인 스레드는 ClearProfileCache 에서만 touch.
+    // **두 스레드가 읽고 쓴다** — 감지 스레드(매 틱 ResolveForApp)와 메인 스레드(TryResolveCurrent·ResolveCurrent·
+    // Tray.EffectivePositionMode·드래그 저장·ImeStatus 해석기가 모두 ResolveForApp → MergeProfile 을 탄다). 접근은 전부
+    // _profileCacheLock 아래이고, 그 잠금을 걷어내면 두 스레드가 다른 global 로 이 쌍을 덮는다. (종전 주석 「감지 스레드 전용」은
+    // 틀렸다 — bug-hunt 2026-12-10.)
     private static AppConfig? _cachedGlobalForJson;
     private static string? _cachedGlobalJson;
 

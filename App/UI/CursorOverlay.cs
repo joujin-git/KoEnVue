@@ -152,8 +152,8 @@ internal static class CursorOverlay
             if (_isVisible)
             {
                 // 커서 좌표를 못 읽는 드문 경우(보안 데스크톱 전환 등) — 자리 그대로 다시 그린다.
-                _engine.Render(_currentStyle);
-                _engine.UpdateAlpha(CursorMotionDim.FullAlpha);
+                if (RenderVisible())
+                    _engine.UpdateAlpha(CursorMotionDim.FullAlpha);
             }
             else
             {
@@ -246,7 +246,7 @@ internal static class CursorOverlay
             if (_config.AnimationEnabled && _config.CursorChangeHighlight)
                 TriggerPop();
             else
-                _engine.Render(_currentStyle);
+                RenderVisible();
         }
     }
 
@@ -260,7 +260,7 @@ internal static class CursorOverlay
         _currentStyle = RebuildStylePreservingMotion(_lastImeState, on);
         Logger.Debug($"Cursor halo CapsLock: {(on ? "ON" : "OFF")} (visible={_isVisible})");
         if (_isVisible && _engine is not null)
-            _engine.Render(_currentStyle);
+            RenderVisible();
     }
 
     public static void Dispose()
@@ -346,12 +346,30 @@ internal static class CursorOverlay
     /// <see cref="MaybeReassertTopmost"/> (HandleCursorMotionTimer 양 모드 분기).
     /// </para>
     /// </summary>
+    /// <summary>
+    /// 보이는 헤일로를 지금 스타일로 제자리에서 다시 그린다. 그리지 못했으면(DIB 재생성 실패 — 엔진이 마지막 프레임을 지웠다)
+    /// 가시로 치지 않는다 — 「정지 시 표시」 모드의 정지 분기는 가시면 다시 그리지 않아, 그대로 두면 커서가 움직일 때까지 헤일로가
+    /// 사라진 채였다(<see cref="LayeredCursorBase.Render"/> 반환 계약, 릴리즈 리뷰 2026-12-10).
+    /// </summary>
+    private static bool RenderVisible()
+    {
+        if (_engine!.Render(_currentStyle)) return true;
+        _isVisible = false;
+        return false;
+    }
+
     private static void RenderAtCursor(POINT cursor)
     {
         if (_engine is null) return;
 
         _engine.ShowAtCenter(cursor.X, cursor.Y, _currentStyle);
-        _engine.Render(_currentStyle);
+        if (!_engine.Render(_currentStyle))
+        {
+            // 그리지 못했다(DIB 재생성 실패 — 엔진이 마지막 프레임을 지웠다). 가시로 치지 않아야 정지 시 표시 모드에서도 다음
+            // 폴링이 다시 시도한다 (bug-hunt 2026-12-10).
+            _isVisible = false;
+            return;
+        }
 
         if (!_isVisible)
         {
@@ -430,8 +448,8 @@ internal static class CursorOverlay
         // HighlightScale 만 갱신 — Soft/딤 안개(MotionSoftness·RingAlpha*) 유지.
         // 예전 ClearMotionDimStyle 은 한/영 팝마다 선명 플래시를 일으킴 (PR-31 후속).
         _currentStyle = _currentStyle with { HighlightScale = scale };
-        _engine.Render(_currentStyle);
-        _engine.UpdateAlpha(CursorMotionDim.FullAlpha);
+        if (RenderVisible())
+            _engine.UpdateAlpha(CursorMotionDim.FullAlpha);
         if (ratio >= 1.0)
             StopPop();
     }

@@ -122,11 +122,16 @@ internal static class Animation
         // 상태 머신 전이 — wasHidden 리턴으로 Hidden→visible 전이 여부 판정
         bool wasHidden = _animator.TriggerShow(prevX, prevY, x, y, highlightTrigger: imeChanged);
 
-        // Hidden에서 막 전이했다면 Hide()의 SW_HIDE를 SW_SHOW로 복원.
+        // Hidden에서 막 전이했다면 Hide()의 SW_HIDE를 되돌린다.
         // Hidden 분기에서는 Overlay.Show가 이미 새 state로 비트맵을 렌더했으므로 UpdateColor 불필요 (원본과 동등).
+        // **활성화하지 않는 SW_SHOWNA 다** (bug-hunt 2026-12-10). SW_SHOW 는 WS_EX_NOACTIVATE 창도 활성화한다(실측). 우리
+        // 스레드가 포그라운드인 동안 — 트레이 메뉴가 열린 동안이 바로 그렇다 — 배지 창이 활성·포그라운드가 돼 열린 메뉴가 닫혔고,
+        // 감지 루프는 포그라운드가 배지 창이라 틱을 건너뛰어 메뉴 위 숨김·복원이 멈췄다. SW_SHOW 가 활성화와 함께 하던 「맨 위로」 는
+        // 활성화 없이 HWND_TOPMOST 재적용으로 한다 — 숨어 있는 동안 다른 topmost 창이 위로 왔으면 워치독 주기(기본 5초)까지 그 뒤에 깔렸다.
         if (wasHidden)
         {
-            User32.ShowWindow(_hwndOverlay, Win32Constants.SW_SHOW);
+            User32.ShowWindow(_hwndOverlay, Win32Constants.SW_SHOWNA);
+            Overlay.ForceTopmost();
         }
         else if (imeChanged)
         {

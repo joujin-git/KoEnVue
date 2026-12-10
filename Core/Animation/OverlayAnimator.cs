@@ -239,6 +239,11 @@ public sealed class OverlayAnimator : IDisposable
 
             if (willHighlight)
                 StartHighlight();
+
+            // 페이드아웃 도중 애니메이션이 꺼졌으면(리로드·트레이 「애니메이션 사용」 해제) 페이드인도 하지 않는다 — 즉시 목표 투명도
+            // (bug-hunt 2026-12-10). Holding 전이·Hold 타이머 재등록은 SnapToTargetAlpha 가 한다.
+            if (!_config.AnimationEnabled)
+                SnapToTargetAlpha();
         }
         else // Hidden
         {
@@ -249,6 +254,11 @@ public sealed class OverlayAnimator : IDisposable
 
             if (_config.AnimationEnabled)
             {
+                // 창에 투명도 0 을 먼저 올린다 — 애니메이션이 꺼진 상태의 즉시 숨김은 알파를 내리지 않고 창만 숨겨, 엔진에 남은
+                // 마지막 투명도로 다시 보였다가(한 프레임 번쩍) 첫 페이드 틱에 거의 0 으로 떨어졌다 (bug-hunt 2026-12-10). 파사드는
+                // 이 호출 뒤에 창을 보인다(Animation.TriggerShow 의 wasHidden 분기).
+                _currentAlpha = 0;
+                _onAlphaChange(0);
                 BeginFadeIn(0);
             }
             else
@@ -542,10 +552,11 @@ public sealed class OverlayAnimator : IDisposable
             return;
         }
 
-        // OnEvent 모드: 페이드아웃 → Hidden
-        StartFade(_currentAlpha, 0, _config.FadeOutMs);
-        _phase = AnimPhase.FadingOut;
-        User32.SetTimer(_hwndTimer, _timerIds.Fade, _config.AnimationFrameMs, IntPtr.Zero);
+        // OnEvent 모드: 페이드아웃 → Hidden. 애니메이션이 꺼져 있으면 즉시 — 종전엔 이 분기만 AnimationEnabled 를 보지 않아
+        // animation_enabled=false(「즉시 표시/숨김」) 여도 on_event 배지가 표시 시간이 끝날 때마다 fade_out_ms 동안 페이드했다
+        // (bug-hunt 2026-12-10). TriggerHide·FadeToIdle 와 같은 규칙(켜져 있으면 페이드, 아니면 즉시)이며, 0 으로 가는 숨김은
+        // Refresh 의 Idle 분기와 같은 BeginFadeOutToHidden 헬퍼를 쓴다.
+        BeginFadeOutToHidden();
     }
 
     private void HandleHighlightTimer()

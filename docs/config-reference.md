@@ -18,7 +18,7 @@ KoEnVue 의 `koenvue_config.json` 에서 사용 가능한 **모든** 설정 키 
 | `event_display_duration_ms` | int | `2000` | 500 ~ 10000 | `on_event` 모드의 유지 시간 (ms) |
 | `always_idle_timeout_ms` | int | `3000` | 1000 ~ 30000 | `always` 모드에서 유휴 전환 (`idle_opacity` 로 dim) 까지 대기 시간 (ms). 범위 밖 값은 보정 (예: 0 → 1000) |
 | `event_triggers.on_focus_change` | bool | `true` | — | 포그라운드 윈도우 변경 시 인디 표시 트리거 |
-| `event_triggers.on_ime_change` | bool | `true` | — | IME 상태 변경 (한/영 전환 등) 시 인디 표시 트리거 |
+| `event_triggers.on_ime_change` | bool | `true` | — | IME 상태 변경 (한/영 전환 등) 시 인디 표시 트리거. `false` 여도 **이미 떠 있는** 배지는 새 상태로 다시 그린다 — 숨어 있던 배지를 새로 띄우지는 않는다 (bug-hunt 2026-12-10) |
 
 ## 외관 — 스타일 (Appearance / Layout)
 

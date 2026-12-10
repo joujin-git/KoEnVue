@@ -23,6 +23,14 @@ internal static partial class Tray
     private static AppConfig? _menuSnapshot;
 
     /// <summary>
+    /// 메뉴를 만드는 중이거나 열려 있다 — <see cref="ShowMenu"/> 재진입 가드 (bug-hunt 2026-12-10). 메인 스레드 전용.
+    /// </summary>
+    private static bool _menuInProgress;
+
+    /// <summary>메뉴를 만드는 중이거나 열려 있는가 — 이때 들어온 우클릭은 <see cref="ShowMenu"/> 가 거절한다.</summary>
+    internal static bool IsMenuInProgress => _menuInProgress;
+
+    /// <summary>
     /// 기본 위치 메뉴가 다루는 위치 모드 — 배지 주인 앱의 per-app 해석. 배지 위치는 앱별 position_mode 로 계산되는데
     /// (2026-11-04 #25), 이 메뉴만 전역 값을 봐서 창 기준 프로필 앱 위에서 「현재 위치로 설정」 을 누르면 고정 모드용 기본
     /// 위치가 바뀌었다 (bug-hunt 2026-11-05).
@@ -46,6 +54,23 @@ internal static partial class Tray
         // 색상·투명도·종료 같은 다른 메뉴 명령이 실행되는 위험도 함께 막힌다 (AUDIT-2026-07-30 §A).
         if (ModalDialogLoop.RejectReentry()) return;
 
+        // 메뉴 자신의 재진입도 막는다 (bug-hunt 2026-12-10). 메뉴는 모달 표식을 세우지 않아 위 가드를 통과한다. 만드는 도중의
+        // schtasks 대기(최대 3초)나 열린 메뉴의 모달 루프 안에서 두 번째 우클릭이 디스패치되면 이 함수가 중첩 실행돼, 화면의 메뉴가
+        // schtasks 를 다시 기다리는 동안 굳고, 스냅샷이 바뀌어 토글이 사용자가 본 체크와 반대로 적용될 수 있었다.
+        if (_menuInProgress) return;
+        _menuInProgress = true;
+        try
+        {
+            ShowMenuCore(hwndMain, config, hwndForeground);
+        }
+        finally
+        {
+            _menuInProgress = false;
+        }
+    }
+
+    private static void ShowMenuCore(IntPtr hwndMain, AppConfig config, IntPtr hwndForeground)
+    {
         // --- 서브메뉴: 투명도 ---
         IntPtr hOpacityMenu = User32.CreatePopupMenu();
         double[] presets = config.TrayQuickOpacityPresets;

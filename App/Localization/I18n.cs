@@ -244,8 +244,8 @@ internal static class I18n
         // (1) 일반 권한 재실행 + config=true → TryRelaunchAsAdmin self-elevation (UAC 1회), (2) 일반
         // 권한 재실행 + config=false → 일반 권한 그대로, (3) admin 환경 재실행 → 토큰 상속 (KoEnVue 통제 외).
         [I18nKey.AdminElevationChangeNotice] = (
-            "관리자 권한 옵션이 변경되어 KoEnVue를 종료합니다. KoEnVue를 다시 실행해 주세요.",
-            "The admin elevation option has been changed. KoEnVue will now exit. Please launch KoEnVue again."),
+            "관리자 권한 옵션이 변경되었습니다. 확인을 누르면 KoEnVue가 종료됩니다. 종료된 뒤 KoEnVue를 다시 실행해 주세요.",
+            "The admin elevation option has been changed. KoEnVue will exit when you click OK. Please launch KoEnVue again after it closes."),
         // case 2 전용 라벨 (PR-15 후속 fix #5, 2026-05-29) — config.AdminElevation=false 인데
         // IsCurrentProcessElevated()=true (admin 환경 외부 spawn — admin Total Commander 등)
         // 케이스에서만 메뉴 라벨에 "(Config = User)" suffix 노출. fix #4 의 메뉴 체크 OR 로직과
