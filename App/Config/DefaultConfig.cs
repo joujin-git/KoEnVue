@@ -150,6 +150,12 @@ internal static partial class DefaultConfig
     ];
 
     /// <summary>
+    /// 시작 메뉴·검색 창의 최상위 창 클래스. 일반 UWP 앱의 CoreWindow 는 <c>ApplicationFrameWindow</c> 안에 들어가 최상위가
+    /// 아니므로, 최상위 창이 이 클래스면 셸의 패널이다 — <c>SystemInputPanelProbe</c> 가 프로세스 조회 없이 가려내는 데 쓴다.
+    /// </summary>
+    public const string ShellCoreWindowClass = "Windows.UI.Core.CoreWindow";
+
+    /// <summary>
     /// 시스템 입력 프로세스 여부. 위치 저장/복원 시 우회하기 위해 사용.
     /// 사용자가 인디를 시스템 창 위로 드래그해도 z-band 한계로 가려지므로
     /// 저장된 위치 대신 항상 기본 위치(창 중앙 상단)를 사용해야 한다.

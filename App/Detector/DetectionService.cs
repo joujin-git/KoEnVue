@@ -24,6 +24,13 @@ internal static class DetectionService
         public IntPtr LastHwndForeground;
         public string LastForegroundProcessName;
         public RECT LastSystemInputFrame;
+
+        /// <summary>
+        /// 시스템 입력 창이 실제로 보이는 왼쪽 끝(<see cref="SystemInputPanelProbe.ResolveVisibleLeft"/>) — 프레임과 함께 추적한다
+        /// (2026-12-10). 프레임은 그대로인데 이 값만 바뀌는 경우가 있다: 시작 메뉴가 열리는 애니메이션 동안에는 패널이 아직
+        /// 잡히지 않다가 잡힌다. <see cref="LastSystemInputFrame"/> 와 한 쌍으로만 갱신한다.
+        /// </summary>
+        public int LastSystemInputVisibleLeft;
         public RECT LastWindowFrame;
         public bool WindowMoving;
 
@@ -560,12 +567,20 @@ internal static class DetectionService
     private static void TrackSystemInputFrame(ref DetectionState state, IntPtr hwndForeground,
         ref bool foregroundChanged)
     {
-        if (DefaultConfig.IsSystemInputProcess(state.LastForegroundProcessName)
-            && Dwmapi.TryGetVisibleFrame(hwndForeground, out RECT currentFrame)
-            && !RectsEqual(currentFrame, state.LastSystemInputFrame))
+        if (!DefaultConfig.IsSystemInputProcess(state.LastForegroundProcessName)
+            || !Dwmapi.TryGetVisibleFrame(hwndForeground, out RECT currentFrame))
+            return;
+
+        // 프레임이 같아도 **실제로 보이는 왼쪽 끝**이 달라지면 위치를 다시 잡는다 (2026-12-10). 배지의 가로 위치는 그 값으로
+        // 정해지는데(Overlay.GetDefaultPosition), 시작 메뉴는 열리는 동안 패널이 아직 잡히지 않아 첫 계산이 프레임 기준으로 나올
+        // 수 있다 — 패널이 잡히는 틱에 다시 알려야 배지가 제자리로 간다. 포인터 판정 수십 회라 매 틱 불러도 가볍다.
+        int visibleLeft = SystemInputPanelProbe.ResolveVisibleLeft(currentFrame);
+        if (!RectsEqual(currentFrame, state.LastSystemInputFrame)
+            || visibleLeft != state.LastSystemInputVisibleLeft)
         {
             foregroundChanged = true;
             state.LastSystemInputFrame = currentFrame;
+            state.LastSystemInputVisibleLeft = visibleLeft;
         }
     }
 

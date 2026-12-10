@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using KoEnVue.App.Config;
+using KoEnVue.App.Detector;
 using KoEnVue.App.Models;
 using KoEnVue.Core.Color;
 using KoEnVue.Core.Dpi;
@@ -311,7 +312,10 @@ internal static class Overlay
                         (int)Math.Round(_config.LabelHeight * scale),
                         monitorDpiScale);
                 }
-                int x = frame.Left;
+                // 가로는 **실제로 보이는 창**의 왼쪽 끝 (2026-12-10). 시작 메뉴가 열려 있을 때의 포그라운드는 검색 프로세스이고 그
+                // 프레임은 실제 시작 창보다 좁아, frame.Left 를 그대로 쓰면 검색 창에서는 창 왼쪽 끝인 배지가 시작 메뉴에서는
+                // 135px 안쪽에 놓였다(실측 — SystemInputPanelProbe). 세로는 두 창의 프레임 위쪽이 같아 그대로 쓴다.
+                int x = SystemInputPanelProbe.ResolveVisibleLeft(frame);
                 int y = frame.Top - labelH
                     - DpiHelper.Scale(SystemInputGapLogicalPx, monitorDpiScale);
                 if (y < workArea.Top) y = workArea.Top;
