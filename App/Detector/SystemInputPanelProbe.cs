@@ -21,6 +21,7 @@ namespace KoEnVue.App.Detector;
 /// 최상위 CoreWindow)이 잡히는 <b>가장 왼쪽</b> x 를 돌려준다 — 포인터 suppress 축(<see cref="OverlaySuppressProbe"/>)과 같은
 /// 판정(<see cref="WindowProcessInfo.GetRootWindowAt"/>)이라 화면에 보이는 것과 맞는다. 패널이 프레임보다 왼쪽으로 나와 있지
 /// 않으면 <c>frame.Left</c>(종전 기준) 그대로다. 결과는 항상 <c>frame.Left</c> 이하 — 무엇이 잘못 잡혀도 최악이 종전 자리다.
+/// 모니터 왼쪽 끝에서부터 잡히는 창은 아직 모양이 정해지지 않은 것으로 보고 <c>frame.Left</c> 를 돌려준다(<see cref="FindLeftmostHit"/> — 열리는 순간).
 /// </para>
 ///
 /// <para>
@@ -74,6 +75,14 @@ internal static class SystemInputPanelProbe
     /// <paramref name="maxX"/> 자체) 짚어, <paramref name="isPanel"/> 이 참인 <b>가장 왼쪽</b> x 를 찾는다 — 처음 참이 나온
     /// 표본과 그 직전 표본 사이를 이분 탐색으로 좁힌다. 어디서도 참이 아니거나 구간이 비어 있으면 <paramref name="maxX"/>.
     /// 걸음보다 좁은 틈·조각은 보지 못한다(오차는 걸음 미만).
+    ///
+    /// <para>
+    /// <b><paramref name="minX"/> 에서 이미 참이면 <paramref name="maxX"/></b> — 왼쪽으로 잘린 데가 없다는 것은 경계를 찾지 못했다는
+    /// 뜻이다. 시작 메뉴 창은 작업 영역 전체 크기이고 창 영역으로 패널 모양만 남기는데, <b>열리는 순간에는 그 영역이 아직 걸리지 않아
+    /// 창 전체가 잡힌다</b>(실측 2026-12-10: 열린 직후 표본에서 가로선의 x 0~2144 전부, 0.23초 뒤 표본에서 1152~). 그 값(모니터 왼쪽
+    /// 끝)을 그대로 쓰면 배지가 화면 맨 왼쪽에 떴다가 창 쪽으로 미끄러져 온다(같은 측정 — 배지 x 0 → 1150 에 0.5초). 작업 표시줄을
+    /// 왼쪽에 붙여 패널이 실제로 모니터 왼쪽 끝에 닿는 경우에도 <paramref name="maxX"/>(프레임 왼쪽)는 그 근처라 차이가 없다.
+    /// </para>
     /// </summary>
     internal static int FindLeftmostHit(int minX, int maxX, int coarseStep, Func<int, bool> isPanel)
     {
@@ -85,6 +94,9 @@ internal static class SystemInputPanelProbe
             int sample = Math.Min(x, maxX);
             if (isPanel(sample))
             {
+                // 구간의 왼쪽 끝(모니터 왼쪽 끝)에서부터 잡히면 왼쪽 경계를 본 것이 아니다 — 아직 모양이 정해지지 않은 창이다.
+                if (sample == minX) return maxX;
+
                 int outside = lastMiss;
                 int inside = sample;
                 while (inside - outside > 1)

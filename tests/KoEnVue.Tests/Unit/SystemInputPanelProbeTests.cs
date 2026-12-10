@@ -22,8 +22,7 @@ public class SystemInputPanelProbeTests
     [InlineData(1153)]   // 배수 바로 안쪽
     [InlineData(1290)]   // 프레임 왼쪽 바로 바깥
     [InlineData(1291)]   // 프레임 왼쪽이 곧 경계 (검색 창과 같은 모양)
-    [InlineData(1)]
-    [InlineData(0)]      // 모니터 왼쪽 끝부터 패널
+    [InlineData(1)]      // 모니터 왼쪽 끝 바로 안쪽
     public void 패널이_잡히는_가장_왼쪽_x_를_찾는다(int edge)
     {
         int calls = 0;
@@ -77,6 +76,19 @@ public class SystemInputPanelProbeTests
         });
 
         Assert.InRange(found, 0, StartFrameLeft);
+    }
+
+    /// <summary>
+    /// 실측 2026-12-10 — 시작 메뉴가 열리는 순간에는 창 영역이 아직 걸리지 않아 작업 영역 전체 크기의 창이 통째로 잡힌다(가로선 x 0~2144).
+    /// 그 값(모니터 왼쪽 끝)을 쓰면 배지가 화면 맨 왼쪽에 떴다가 창 쪽으로 미끄러져 온다 — 경계를 못 찾은 것으로 보고 프레임 왼쪽.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-2560)]
+    public void 모니터_왼쪽_끝부터_잡히면_경계를_못_찾은_것이다(int monitorLeft)
+    {
+        int frameLeft = monitorLeft + StartFrameLeft;
+        Assert.Equal(frameLeft, SystemInputPanelProbe.FindLeftmostHit(monitorLeft, frameLeft, Step, _ => true));
     }
 
     [Theory]
