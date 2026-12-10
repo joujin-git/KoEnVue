@@ -31,14 +31,22 @@ internal static partial class Tray
     internal static bool IsMenuInProgress => _menuInProgress;
 
     /// <summary>
-    /// 「한/영 배지 숨김」 항목의 플래그 — 체크 = 지금 숨김. <b>트레이 아이콘이 꺼져 있으면 회색</b>이다 (릴리즈 리뷰 2026-12-10 2회차).
-    /// 그때 이 메뉴는 배지 오른쪽 클릭으로만 열리는데, 여기서 배지를 숨기면 오른쪽 클릭할 배지가 없어지고 트레이 좌클릭·두 번째 실행
-    /// (<c>user_hidden</c> 이면 표시를 건너뛴다)으로도 되돌릴 수 없어 설정 파일을 직접 고쳐야 했다. 배지가 보이는 동안에만 열리는
-    /// 경로라 「숨김 해제」 쪽은 잃는 것이 없다.
+    /// 트레이 아이콘이 지금 셸에 <b>실제로 등록돼</b> 있는가 — 배지를 숨긴 뒤 화면에서 되돌릴 경로(트레이 좌클릭·트레이 메뉴)가 있는지의
+    /// 기준. 설정값(<c>tray_enabled</c>)이 아니라 등록 상태를 본다: 켜져 있어도 등록 재시도를 포기했거나 탐색기가 죽어 있으면 아이콘이
+    /// 없다 (릴리즈 리뷰 2026-12-10 3회차). 꺼져 있거나 재등록 중이면 <c>_notifyIcon</c> 이 null 이라 함께 false 다.
     /// </summary>
-    internal static uint UserHiddenMenuFlags(AppConfig config) =>
+    internal static bool IsIconRegistered => _notifyIcon is { IsAdded: true };
+
+    /// <summary>
+    /// 「한/영 배지 숨김」 항목의 플래그 — 체크 = 지금 숨김. <b>숨긴 뒤 되돌릴 경로가 없으면 회색</b>이다 (릴리즈 리뷰 2026-12-10).
+    /// 트레이 아이콘이 없으면 이 메뉴는 배지 오른쪽 클릭으로만 열리는데, 여기서 배지를 숨기면 오른쪽 클릭할 배지가 없어지고 트레이
+    /// 좌클릭·두 번째 실행(<c>user_hidden</c> 이면 표시를 건너뛴다)으로도 되돌릴 수 없어 설정 파일을 직접 고쳐야 했다. 이미 숨김인
+    /// 상태(해제 방향)는 막지 않는다. 같은 기준을 명령 적용 시점에도 다시 본다(<see cref="HandleMenuCommand"/>) — 메뉴가 열린 사이
+    /// 아이콘이 사라질 수 있다.
+    /// </summary>
+    internal static uint UserHiddenMenuFlags(AppConfig config, bool canUndoHide) =>
         (config.UserHidden ? Win32Constants.MF_CHECKED : Win32Constants.MF_UNCHECKED)
-        | (config.TrayEnabled ? 0u : Win32Constants.MF_GRAYED);
+        | (canUndoHide || config.UserHidden ? 0u : Win32Constants.MF_GRAYED);
 
     /// <summary>
     /// 기본 위치 메뉴가 다루는 위치 모드 — 배지 주인 앱의 per-app 해석. 배지 위치는 앱별 position_mode 로 계산되는데
@@ -254,7 +262,7 @@ internal static partial class Tray
         // --- 숨김 토글 (MF_CHECKED = 현재 숨김 상태) ---
         // 라벨이 "숨김" 이므로 체크 = "지금 안 보임". 배지는 UserHidden 이 그대로 숨김 여부인 반면
         // 커서는 CursorIndicatorEnabled 가 "보임" 이라 부정이 붙는다 — 클릭 시 각각 반전.
-        User32.AppendMenuW(hMenu, UserHiddenMenuFlags(config), (nuint)IDM_USER_HIDDEN, I18n.MenuUserHidden);
+        User32.AppendMenuW(hMenu, UserHiddenMenuFlags(config, IsIconRegistered), (nuint)IDM_USER_HIDDEN, I18n.MenuUserHidden);
         uint cursorToggleFlags = !config.CursorIndicatorEnabled ? Win32Constants.MF_CHECKED : Win32Constants.MF_UNCHECKED;
         User32.AppendMenuW(hMenu, cursorToggleFlags, (nuint)IDM_CURSOR_TOGGLE, I18n.MenuCursorIndicator);
         User32.AppendMenuW(hMenu, Win32Constants.MF_SEPARATOR, 0, null);

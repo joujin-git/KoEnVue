@@ -207,4 +207,40 @@ public class BugHunt20261210TrayTests
         Assert.Equal(fixedDefault, committed.DefaultIndicatorPosition);
         Assert.Equal(PositionMode.Fixed, committed.PositionMode);   // 베이스는 현재 값
     }
+
+    /// <summary>
+    /// 「한/영 배지 숨김」 은 적용 시점에도 되돌릴 경로(트레이 아이콘)를 다시 확인한다 (릴리즈 리뷰 2026-12-10 3회차). 메뉴를 그릴 때는
+    /// 활성이었어도 메뉴가 열린 사이 리로드로 트레이가 꺼지면, 숨기는 순간 배지도 트레이도 없는 막다른 상태가 됐다.
+    /// </summary>
+    [Fact]
+    public void 되돌릴_경로가_없으면_숨김_명령은_적용하지_않는다()
+    {
+        AppConfig? committed = null;
+        void Run(AppConfig shown, AppConfig current, bool canUndo)
+        {
+            committed = null;
+            SnapshotField.SetValue(null, shown);
+            try
+            {
+                Tray.HandleMenuCommand(MenuId("IDM_USER_HIDDEN"), current, IntPtr.Zero, IntPtr.Zero,
+                    currentConfig: () => current, updateConfig: c => committed = c, canUndoBadgeHide: () => canUndo);
+            }
+            finally
+            {
+                SnapshotField.SetValue(null, null);
+            }
+        }
+
+        var visible = new AppConfig { UserHidden = false };
+        var hidden = new AppConfig { UserHidden = true };
+
+        Run(visible, visible, canUndo: false);   // 숨기는 방향 + 되돌릴 경로 없음 → 적용 안 함
+        Assert.Null(committed);
+
+        Run(visible, visible, canUndo: true);    // 경로가 있으면 적용
+        Assert.True(committed!.UserHidden);
+
+        Run(hidden, hidden, canUndo: false);     // 해제 방향은 막지 않는다
+        Assert.False(committed!.UserHidden);
+    }
 }

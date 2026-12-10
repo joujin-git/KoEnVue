@@ -539,8 +539,13 @@ internal static partial class Tray
     /// WM_COMMAND 메뉴 명령 처리.
     /// config 변경이 필요한 항목은 updateConfig 콜백으로 Program.cs에 위임.
     /// </summary>
+    /// <param name="canUndoBadgeHide">
+    /// 배지를 숨긴 뒤 화면에서 되돌릴 경로가 있는지 — 호출자가 적용 시점의 값을 준다(<c>Program</c> 은
+    /// <see cref="IsIconRegistered"/>). 없으면(null) 확인하지 않는다 — 트레이 없이 명령만 시험하는 호출용.
+    /// </param>
     internal static void HandleMenuCommand(int commandId, AppConfig config, IntPtr hwndMain,
-        IntPtr hwndForeground, Func<AppConfig> currentConfig, Action<AppConfig> updateConfig)
+        IntPtr hwndForeground, Func<AppConfig> currentConfig, Action<AppConfig> updateConfig,
+        Func<bool>? canUndoBadgeHide = null)
     {
         // **토글의 목표값은 메뉴에 보였던 값의 반대다** (bug-hunt 2026-11-05). 체크 표시·투명도 라벨은 메뉴를 그릴 때의
         // 스냅샷(_menuSnapshot)으로 그려진다 — 아래에서 베이스를 현재 값으로 다시 잡는데(§B), 토글까지 현재 값을 뒤집으면
@@ -706,6 +711,14 @@ internal static partial class Tray
             // --- 한/영 배지 숨김 토글 ---
             // 좌클릭 동작이 Settings/None 이라 좌클릭 토글이 막혀 있어도 숨김 해제 경로를 보장.
             case IDM_USER_HIDDEN:
+                // 숨기는 방향인데 되돌릴 경로(트레이 아이콘)가 없으면 적용하지 않는다 — 메뉴를 그릴 때의 회색 판정
+                // (UserHiddenMenuFlags)과 같은 기준을 적용 시점에 다시 본다. 메뉴가 열린 사이 리로드로 트레이가 꺼지면 항목은
+                // 활성으로 남은 채 아이콘만 사라졌다 (릴리즈 리뷰 2026-12-10 3회차).
+                if (!shown.UserHidden && canUndoBadgeHide is not null && !canUndoBadgeHide())
+                {
+                    Logger.Info("UserHidden via menu skipped: no tray icon to undo it");
+                    break;
+                }
                 updateConfig(config with { UserHidden = !shown.UserHidden });
                 Logger.Info($"UserHidden toggled via menu: {!shown.UserHidden}");
                 break;

@@ -27,6 +27,9 @@ internal sealed class NotifyIconManager
     private readonly Guid _iconGuid;
     private bool _added;
 
+    /// <summary>아이콘이 지금 셸에 등록돼 있다고 아는가 — <see cref="Add"/> 성공 뒤 true, <see cref="Remove"/> 뒤 false.</summary>
+    public bool IsAdded => _added;
+
     public NotifyIconManager(IntPtr hwndOwner, uint callbackMessage, Guid iconGuid)
     {
         _hwndOwner = hwndOwner;

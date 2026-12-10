@@ -1627,7 +1627,10 @@ internal static partial class Program
         // 사용자가 원래 앱으로 돌아오는 첫 틱(감지 루프의 LastFiltered 래치)이 현재 설정으로 판정해 띄우게 둔다. 인스턴스 비교는
         // 쓰지 않는다 — 테마 「시스템」 의 색 재적용과 메뉴 명령도 인스턴스를 바꿔, 필터와 무관한 변경에 복원이 취소됐다(릴리즈 리뷰).
         if (_fileConfigGeneration != _fileConfigGenerationAtMenuOpen) return;
-        if (_lastForegroundHwnd == IntPtr.Zero || !TryResolveCurrent(out AppConfig resolved)) return;
+        // 배지 주인 창이 그 사이 사라졌으면(메뉴에 포커스를 뺏긴 시작/검색 패널이 닫히며 클로킹됨·최소화 등) 되돌리지 않는다 —
+        // 닫힌 창 기준으로 위치를 잡아 화면 가운데에 배지가 떴다(릴리즈 리뷰 2026-12-10 3회차).
+        if (!IsWindowOnScreen(_lastForegroundHwnd)) return;
+        if (!TryResolveCurrent(out AppConfig resolved)) return;
         ShowIndicatorAtForeground(_lastImeState, resolved, imeChanged: false);
     }
 
@@ -1686,16 +1689,29 @@ internal static partial class Program
     /// 사용자가 이미 다른 창으로 갔거나, 명령이 다이얼로그를 띄웠거나(모달), 종료 중이면 건드리지 않는다. 우리 스레드가 포그라운드라
     /// SetForegroundWindow 가 허용된다. 돌려줄 창은 **지금 보이는 창**이어야 한다 — 검색·시작 위 배지에서 메뉴를 열면 그 패널이
     /// 포커스를 잃고 클로킹돼 닫히는데, 그 창에 돌려주면 보이지 않는 창이 키보드 포커스를 잡거나 패널이 다시 열렸다(릴리즈 리뷰
-    /// 2026-12-10 2회차). 숨겨졌거나 최소화된 창도 같다. 그 경우는 돌려주지 않는다(기능 도입 전과 같은 상태).
+    /// 2026-12-10 2회차). 숨겨졌거나 최소화된 창도 같다. 그 경우는 돌려주지 않고, 그 창에 붙어 있던 배지를 숨긴다(본문 주석).
     /// </summary>
     private static void RestoreForegroundAfterBadgeMenu(IntPtr app)
     {
-        if (app == IntPtr.Zero || app == _hwndMain || !User32.IsWindow(app)) return;
-        if (!User32.IsWindowVisible(app) || User32.IsIconic(app) || Dwmapi.IsCloaked(app)) return;
+        if (app == IntPtr.Zero || app == _hwndMain) return;
         if (Tray.ExitRequested || ModalDialogLoop.IsActive) return;
         if (User32.GetForegroundWindow() != _hwndMain) return;
+        if (!IsWindowOnScreen(app))
+        {
+            // 돌려줄 창이 사라졌다 — 그 창에 붙어 있던 배지도 거둔다 (릴리즈 리뷰 2026-12-10 3회차). 포그라운드가 보이지 않는 메인 창에
+            // 머무는 동안 감지 루프는 메뉴 위 숨김·복원만 보고 배지 주인 창을 다시 판정하지 않아, 그대로 두면 닫힌 패널 자리(또는
+            // 복원 경로가 기본 위치로 다시 띄운 화면 가운데)에 배지가 남았다. 사용자가 다른 창으로 가면 감지 루프가 새로 띄운다.
+            if (_indicatorVisible)
+                HideOverlay("badge menu closed; its app window is gone");
+            return;
+        }
         User32.SetForegroundWindow(app);
     }
+
+    /// <summary>지금 화면에 실제로 있는 창인가 — 존재·가시·최소화 아님·클로킹 아님(닫히며 숨은 시작/검색 패널 등).</summary>
+    private static bool IsWindowOnScreen(IntPtr hwnd) =>
+        hwnd != IntPtr.Zero && User32.IsWindow(hwnd) && User32.IsWindowVisible(hwnd)
+        && !User32.IsIconic(hwnd) && !Dwmapi.IsCloaked(hwnd);
 
     private static void HandleTrayCallback(IntPtr lParam)
     {
@@ -1858,6 +1874,7 @@ internal static partial class Program
     private static void HandleMenuCommandCore(int commandId)
     {
         Tray.HandleMenuCommand(commandId, _config, _hwndMain, _lastForegroundHwnd,
+            canUndoBadgeHide: static () => Tray.IsIconRegistered,
             currentConfig: () => _config,
             updateConfig: newConfig =>
             {
