@@ -196,8 +196,9 @@ public class OverlaySuppressProbeTests
     }
 
     // ================================================================
-    // 소유자 판정 (2026-12-10) — Win11 새 컨텍스트 메뉴는 WinUI 팝업 창에 그려지고 그 소유자가 셸 XAML 호스트다
-    // (실측: WindowFromPoint 루트 = Microsoft.UI.Content.PopupWindowSiteBridge, GA_ROOTOWNER = XamlExplorerHostIslandWindow_WASDK).
+    // Win11 새 컨텍스트 메뉴 · 소유자 판정 (2026-12-10) — 새 메뉴는 explorer 의 WinUI 팝업 창에 그려진다. 실측(커서 아래 창 기록):
+    // 바탕화면 새 메뉴 = 루트 Microsoft.UI.Content.PopupWindowSiteBridge, 소유자 XamlExplorerHostIslandWindow_WASDK /
+    // 탐색기 창 안의 새 메뉴 = 같은 루트, 소유자 CabinetWClass(탐색기 창 — 숨김 대상 아님).
     // ================================================================
 
     private const string WinUiPopupClass = "Microsoft.UI.Content.PopupWindowSiteBridge";
@@ -210,12 +211,32 @@ public class OverlaySuppressProbeTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Win11ContextMenu_RootMisses_OwnerCatches(bool cursorHalo)
+    public void Win11ContextMenu_ShellWinUiPopup_HidesBoth(bool cursorHalo)
     {
+        // 바탕화면 새 메뉴(소유자 = 셸 XAML 호스트)와 탐색기 창 안의 새 메뉴(소유자 = CabinetWClass — 숨김 대상 아님) 모두 루트가
+        // explorer 의 WinUI 팝업이다(실측 2026-12-10). 수정 전 루트 판정은 둘 다 놓쳐 메뉴 위에 헤일로가 남았다(사용자 실기).
+        Assert.True(OverlaySuppressProbe.MatchesSuppressRoot(WinUiPopupClass, "explorer", DefaultCfg(), Target(cursorHalo)));
+        Assert.True(OverlaySuppressProbe.MatchesSuppressRoot(WinUiPopupClass, "EXPLORER", DefaultCfg(), Target(cursorHalo)));
+    }
+
+    [Theory]
+    [InlineData("MyWinUIApp")]
+    [InlineData("")]
+    public void OtherAppWinUiPopup_NotSuppressed(string processName)
+    {
+        // 다른 앱의 WinUI 팝업(드롭다운·툴팁)은 대상이 아니다 — PR-32 Tier D.
+        Assert.False(OverlaySuppressProbe.MatchesSuppressRoot(WinUiPopupClass, processName, DefaultCfg(), OverlaySuppressTarget.Badge));
+        Assert.False(OverlaySuppressProbe.MatchesSuppressRoot(WinUiPopupClass, processName, DefaultCfg(), OverlaySuppressTarget.CursorHalo));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShellOwnedPopup_OwnerCatches(bool cursorHalo)
+    {
+        // 셸 표면이 띄운 (WinUI 가 아닌) 팝업 — 루트로는 놓치고 같은 프로세스의 셸 XAML 호스트 소유자로 잡힌다.
         var target = Target(cursorHalo);
-        // 루트 클래스·프로세스만 보던 판정은 이 메뉴를 놓쳤다 — 메뉴 위에서 커서 헤일로가 숨지 않았다(사용자 실기 2026-12-10).
-        Assert.False(OverlaySuppressProbe.MatchesSuppressRoot(WinUiPopupClass, "explorer", DefaultCfg(), target));
-        // 소유자가 같은 프로세스의 셸 XAML 호스트라 숨김 표면이다.
+        Assert.False(OverlaySuppressProbe.MatchesSuppressRoot("SomeShellPopup", "explorer", DefaultCfg(), target));
         Assert.True(OverlaySuppressProbe.MatchesSuppressOwner(ShellXamlHostClass, "explorer", "explorer", DefaultCfg(), target));
     }
 

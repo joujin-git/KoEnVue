@@ -53,6 +53,11 @@ internal static class OverlaySuppressProbe
         if (DefaultConfig.IsScreenSaverProcess(processName))
             return true;
 
+        // 셸의 WinUI 팝업 = Win11 새 컨텍스트 메뉴 — 클래식 메뉴(#32768)처럼 배지·헤일로 공통 숨김 (2026-12-10). 탐색기 창 안의
+        // 새 메뉴는 소유자가 탐색기 창이라 소유자 판정(IsSuppressRootOrOwner)으로도 잡히지 않는다.
+        if (DefaultConfig.IsShellWinUiPopup(className, processName))
+            return true;
+
         if (target == OverlaySuppressTarget.CursorHalo && DefaultConfig.IsSystemInputProcess(processName))
             return true;
 

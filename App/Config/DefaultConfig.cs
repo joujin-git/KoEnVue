@@ -208,6 +208,24 @@ internal static partial class DefaultConfig
         !string.IsNullOrEmpty(processName)
         && processName.EndsWith(ScreenSaverExtension, StringComparison.OrdinalIgnoreCase);
 
+    // === 셸의 WinUI 팝업 (Win11 새 컨텍스트 메뉴) ===
+
+    /// <summary>WinUI 3(Windows App SDK) 팝업 최상위 창 클래스 — 메뉴·드롭다운·플라이아웃이 이 창에 그려진다.</summary>
+    private const string WinUiPopupClass = "Microsoft.UI.Content.PopupWindowSiteBridge";
+
+    /// <summary>Windows 셸(탐색기) 프로세스 이름 (확장자 없음 — .NET <c>ProcessName</c> 형식).</summary>
+    private const string ShellProcessName = "explorer";
+
+    /// <summary>
+    /// 셸(탐색기)이 띄운 WinUI 팝업인지 — Win11 새 컨텍스트 메뉴(바탕화면·탐색기 창)와 탐색기 명령 모음의 드롭다운이 이 창이다
+    /// (실측 2026-12-10). 포인터 축은 이것을 클래식 메뉴(<c>#32768</c>)처럼 배지·헤일로 공통 숨김 표면으로 본다. 탐색기 창 안의 새
+    /// 메뉴는 소유자가 탐색기 창(<c>CabinetWClass</c>, 숨김 대상 아님)이라 소유자 판정으로도 잡히지 않는다. 다른 앱의 WinUI 팝업은
+    /// 대상이 아니다(PR-32 Tier D — 그 앱의 드롭다운·툴팁 위에서 숨기지 않는다). 고정 정책이라 설정으로 바꿀 수 없다.
+    /// </summary>
+    public static bool IsShellWinUiPopup(string className, string processName) =>
+        string.Equals(className, WinUiPopupClass, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(processName, ShellProcessName, StringComparison.OrdinalIgnoreCase);
+
     private static bool ContainsIgnoreCase(string[] list, string value)
     {
         if (string.IsNullOrEmpty(value)) return false;
