@@ -239,6 +239,13 @@ internal static class Overlay
     internal const int SystemInputEdgeInsetLogicalPx = 12;
 
     /// <summary>
+    /// 배지를 창의 보이는 테두리 선에서 다시 안쪽으로 들이는 거리 (DPI 스케일링 전 px) — 측정값이 아니라 디자인 선택이다(사용자 결정 2026-12-10:
+    /// 「24픽셀 오른쪽으로 — 모니터 왼쪽에서 좀 떨어져 있어야 여유가 있어 보인다」). 그림자 여백 12 + 이 값 12 = 24. 테두리 선에 딱 맞추면
+    /// 작업 표시줄 맞춤이 왼쪽일 때 배지가 화면 끝에서 12px 밖에 안 떨어지고, 창의 둥근 모서리(반지름 8px) 바로 위에 걸린다.
+    /// </summary>
+    internal const int SystemInputBadgeIndentLogicalPx = 12;
+
+    /// <summary>
     /// 직전 시스템 입력 프로세스에서 관찰된 유효(비전체화면) DWM 프레임.
     /// StartMenuExperienceHost처럼 CoreWindow가 화면 전체를 덮는 경우,
     /// 직전 SearchHost 등이 남긴 실제 패널 프레임을 재사용해 위치를 보정한다.
@@ -272,10 +279,10 @@ internal static class Overlay
 
     /// <summary>
     /// 시스템 입력 창에서 배지의 가로 위치 — 창의 왼쪽 끝(그림자 바깥, <see cref="SystemInputPanelProbe.ResolveVisibleLeft"/>)에
-    /// 그림자 여백을 더한 자리. 계산만 떼어 테스트로 고정한다.
+    /// 그림자 여백(→ 보이는 테두리 선)과 들여쓰기를 더한 자리. 계산만 떼어 테스트로 고정한다.
     /// </summary>
     internal static int SystemInputBadgeX(int panelLeft, double monitorDpiScale) =>
-        panelLeft + DpiHelper.Scale(SystemInputEdgeInsetLogicalPx, monitorDpiScale);
+        panelLeft + DpiHelper.Scale(SystemInputEdgeInsetLogicalPx + SystemInputBadgeIndentLogicalPx, monitorDpiScale);
 
     /// <summary>
     /// 앱별 저장 위치가 없을 때 기본 위치.
@@ -331,7 +338,7 @@ internal static class Overlay
                 // 가로는 **실제로 보이는 창**의 왼쪽 끝 (2026-12-10). 시작 메뉴가 열려 있을 때의 포그라운드는 검색 프로세스이고 그
                 // 프레임은 실제 시작 창보다 좁아, frame.Left 를 그대로 쓰면 검색 창에서는 창 왼쪽 끝인 배지가 시작 메뉴에서는
                 // 135px 안쪽에 놓였다(실측 — SystemInputPanelProbe). 세로는 두 창의 프레임 위쪽이 같아 그대로 쓴다.
-                // 거기에 그림자 여백만큼 더해 배지 왼쪽 끝을 **눈에 보이는 테두리 선**에 맞춘다(SystemInputEdgeInsetLogicalPx).
+                // 거기에 그림자 여백(→ 눈에 보이는 테두리 선)과 들여쓰기를 더한다 — 배지는 테두리에서 12px 안쪽에서 시작한다(SystemInputBadgeX).
                 int x = SystemInputBadgeX(SystemInputPanelProbe.ResolveVisibleLeft(frame), monitorDpiScale);
                 int y = frame.Top - labelH
                     - DpiHelper.Scale(SystemInputGapLogicalPx, monitorDpiScale);
