@@ -54,6 +54,8 @@ public class SystemInputPanelProbeTests
     }
 
     [Theory]
+    [InlineData(1292)]   // 프레임 왼쪽 바로 오른쪽 — 다음 격자점(1312) 안쪽이라, 마지막 표본을 프레임 왼쪽으로 자르지 않으면 걸린다
+    [InlineData(1300)]
     [InlineData(1400)]   // 패널의 왼쪽 끝이 가려져 프레임 왼쪽보다 오른쪽에서만 잡힘
     [InlineData(int.MaxValue)]   // 패널이 아예 안 잡힘 (열리는 중·닫히는 중)
     public void 프레임_왼쪽보다_왼쪽에서_안_잡히면_프레임_왼쪽이다(int firstVisibleX)
@@ -104,6 +106,43 @@ public class SystemInputPanelProbeTests
     {
         // 주 모니터 왼쪽에 놓인 모니터 — 가상 화면 x 가 음수.
         Assert.Equal(-1410, SystemInputPanelProbe.FindLeftmostHit(-2560, -1269, Step, x => x >= -1410));
+    }
+
+    /// <summary>
+    /// 알려진 한계(릴리즈 리뷰 6회차, 감수) — 성긴 표본은 32px 격자점에만 찍혀, 패널 왼쪽 끝과 그 안쪽 첫 격자점 사이의 조각에는
+    /// 표본이 없다. 가림이 그 조각 안에서 시작하면 조각을 통째로 놓치고 가림의 오른쪽 끝(프레임 왼쪽을 넘으면 프레임 왼쪽)이 나온다.
+    /// 고친 것이 아니라 현재 동작을 적어 둔 것이다 — 값이 바뀌면 주석·문서의 「한계」 도 함께 고칠 것.
+    /// </summary>
+    [Theory]
+    [InlineData(1121, 1140, 1400, 1291)]   // 끝 1121, 첫 격자점 1152 — 그 사이(1140)에서 시작해 프레임 왼쪽 너머까지 → 프레임 왼쪽
+    [InlineData(1121, 1140, 1250, 1250)]   // 같은 조각, 가림이 1250 에서 끝남 → 가림의 오른쪽 끝
+    [InlineData(1150, 1152, 1400, 1291)]   // 실측 배치(끝 1150): 조각은 2px — 첫 격자점(1152)부터 가려지면 놓친다
+    [InlineData(1150, 1153, 1400, 1150)]   // 첫 격자점이 보이면 값이 같다
+    public void 패널_왼쪽_끝_바로_안쪽에서_시작하는_가림은_놓친다(int edge, int coverFrom, int coverTo, int expected)
+    {
+        int found = SystemInputPanelProbe.FindLeftmostHit(0, StartFrameLeft, Step,
+            x => x >= edge && !(x >= coverFrom && x < coverTo));
+
+        Assert.Equal(expected, found);
+    }
+
+    // ---- 패널 식별 규칙 ----
+
+    /// <summary>
+    /// 릴리즈 리뷰 5회차 — 같은 클래스의 최상위 창이 입력 UI·알림 센터에도 있어(실측) 클래스만으로는 패널이라 할 수 없다.
+    /// 시작 메뉴의 오른쪽 클릭 메뉴는 프로세스는 같지만 클래스가 다르다(실측 <c>Xaml_WindowedPopupClass</c>).
+    /// </summary>
+    [Theory]
+    [InlineData("Windows.UI.Core.CoreWindow", "StartMenuExperienceHost", true)]
+    [InlineData("Windows.UI.Core.CoreWindow", "SearchHost", true)]
+    [InlineData("Windows.UI.Core.CoreWindow", "searchhost", true)]              // 프로세스 이름은 대소문자 무관
+    [InlineData("Windows.UI.Core.CoreWindow", "TextInputHost", false)]          // 이모지·클립보드 패널
+    [InlineData("Windows.UI.Core.CoreWindow", "ShellExperienceHost", false)]    // 알림 센터
+    [InlineData("Windows.UI.Core.CoreWindow", "", false)]                       // 프로세스 조회 실패
+    [InlineData("Xaml_WindowedPopupClass", "StartMenuExperienceHost", false)]   // 시작 메뉴의 오른쪽 클릭 메뉴
+    public void 셸_패널은_클래스와_프로세스가_모두_맞아야_한다(string className, string processName, bool expected)
+    {
+        Assert.Equal(expected, SystemInputPanelProbe.IsShellPanel(className, processName));
     }
 
     // ---- 감지 루프의 「기준점이 바뀌었는가」 판정 ----

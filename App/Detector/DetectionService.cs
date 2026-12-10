@@ -27,8 +27,9 @@ internal static class DetectionService
 
         /// <summary>
         /// 시스템 입력 창이 실제로 보이는 왼쪽 끝(<see cref="SystemInputPanelProbe.ResolveVisibleLeft"/>) — 프레임과 함께 추적한다
-        /// (2026-12-10). 프레임은 그대로인데 이 값만 바뀌는 경우가 있다: 시작 메뉴가 열리는 애니메이션 동안에는 패널이 아직
-        /// 잡히지 않다가 잡힌다. <see cref="LastSystemInputFrame"/> 와 한 쌍으로만 갱신한다.
+        /// (2026-12-10). 프레임은 그대로인데 이 값만 바뀌는 경우가 있다: 시작 메뉴가 열리는 순간에는 창 전체가 잡혀 값이
+        /// <c>frame.Left</c> 로 나오다가(미확정), 0.2초쯤 뒤 패널 모양이 잡히면 진짜 왼쪽 끝이 된다(실측). <see cref="LastSystemInputFrame"/>
+        /// 와 한 쌍으로만 갱신한다.
         /// </summary>
         public int LastSystemInputVisibleLeft;
         public RECT LastWindowFrame;
@@ -580,10 +581,10 @@ internal static class DetectionService
             return;
 
         // 프레임이 같아도 **실제로 보이는 왼쪽 끝**이 달라지면 위치를 다시 잡는다 (2026-12-10). 배지의 가로 위치는 그 값으로
-        // 정해지는데(Overlay.GetDefaultPosition), 시작 메뉴는 열리는 동안 패널이 아직 잡히지 않아 첫 계산이 프레임 기준으로 나올
-        // 수 있다 — 패널이 잡히는 틱에 다시 알려야 배지가 제자리로 간다. 포인터 판정 수십 회라 매 틱 불러도 가볍다.
-        // 값은 패널의 왼쪽 끝이 실제로 움직일 때만 바뀐다 — 가로선 중간에 다른 창(시작 메뉴의 오른쪽 클릭 메뉴 등)이 떠도 같다
-        // (SystemInputPanelProbe 가 "가장 왼쪽에서 잡히는 곳" 을 본다, 릴리즈 리뷰 5회차).
+        // 정해지는데(Overlay.GetDefaultPosition), 시작 메뉴는 열리는 순간 창 전체가 잡혀 첫 계산이 프레임 기준(미확정)으로
+        // 나온다(실측) — 패널 모양이 잡히는 틱에 다시 알려야 배지가 제자리로 간다. 포인터 판정 수십 회라 매 틱 불러도 가볍다.
+        // 가로선 중간에 다른 창(시작 메뉴의 오른쪽 클릭 메뉴 등)이 떠도 값은 같다 — SystemInputPanelProbe 가 "가장 왼쪽에서
+        // 잡히는 곳" 을 본다(릴리즈 리뷰 5회차). 예외는 그 클래스 주석의 「한계」(가림이 패널 왼쪽 끝 근처에서 시작하는 경우).
         int visibleLeft = SystemInputPanelProbe.ResolveVisibleLeft(currentFrame);
         if (SystemInputAnchorChanged(currentFrame, visibleLeft,
                 state.LastSystemInputFrame, state.LastSystemInputVisibleLeft))
