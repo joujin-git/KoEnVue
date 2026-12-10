@@ -66,4 +66,23 @@ public class BadgeContextMenuTests
             foreach ((string n, object? v) in saved) Field(n).SetValue(null, v);
         }
     }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void 트레이_아이콘이_꺼져_있으면_배지_숨김_항목은_회색이다(bool trayEnabled, bool expectGrayed)
+    {
+        // 트레이 아이콘이 꺼져 있으면 메뉴는 배지 오른쪽 클릭으로만 열린다 — 여기서 배지를 숨기면 되돌릴 화면 경로가 없었다
+        // (릴리즈 리뷰 2026-12-10 2회차).
+        uint flags = KoEnVue.App.UI.Tray.UserHiddenMenuFlags(new KoEnVue.App.Models.AppConfig { TrayEnabled = trayEnabled });
+        Assert.Equal(expectGrayed, (flags & Win32Constants.MF_GRAYED) != 0);
+        Assert.Equal(0u, flags & Win32Constants.MF_CHECKED);   // 보이는 배지에서 연 메뉴 — 체크 없음
+    }
+
+    [Fact]
+    public void 배지_숨김_항목의_체크는_숨김_상태를_따른다()
+    {
+        uint flags = KoEnVue.App.UI.Tray.UserHiddenMenuFlags(new KoEnVue.App.Models.AppConfig { UserHidden = true });
+        Assert.NotEqual(0u, flags & Win32Constants.MF_CHECKED);
+    }
 }

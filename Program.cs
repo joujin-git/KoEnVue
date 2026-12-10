@@ -1670,6 +1670,10 @@ internal static partial class Program
     {
         if (Tray.IsMenuInProgress) return;
         IntPtr app = User32.GetForegroundWindow();   // 배지는 WS_EX_NOACTIVATE 라 클릭해도 포그라운드는 그 앱이다
+        // 포그라운드가 비었거나(직전 복귀의 SetForegroundWindow 를 앱 스레드가 아직 처리하기 전 — GetForegroundWindow 가 NULL 일 수
+        // 있다) 메인 창이면 배지 주인 앱으로 대신한다 (릴리즈 리뷰 2026-12-10 2회차).
+        if (app == IntPtr.Zero || app == _hwndMain)
+            app = _lastForegroundHwnd;
         OpenTrayMenu();
         if (User32.PeekMessageW(out _, _hwndMain, Win32Constants.WM_COMMAND, Win32Constants.WM_COMMAND, Win32Constants.PM_NOREMOVE))
             _foregroundToRestoreAfterMenuCommand = app;
@@ -1680,11 +1684,14 @@ internal static partial class Program
     /// <summary>
     /// 배지에서 연 메뉴가 닫힌 뒤 포그라운드를 <paramref name="app"/> 으로 돌려준다. 포그라운드가 아직 보이지 않는 메인 창일 때만 —
     /// 사용자가 이미 다른 창으로 갔거나, 명령이 다이얼로그를 띄웠거나(모달), 종료 중이면 건드리지 않는다. 우리 스레드가 포그라운드라
-    /// SetForegroundWindow 가 허용된다.
+    /// SetForegroundWindow 가 허용된다. 돌려줄 창은 **지금 보이는 창**이어야 한다 — 검색·시작 위 배지에서 메뉴를 열면 그 패널이
+    /// 포커스를 잃고 클로킹돼 닫히는데, 그 창에 돌려주면 보이지 않는 창이 키보드 포커스를 잡거나 패널이 다시 열렸다(릴리즈 리뷰
+    /// 2026-12-10 2회차). 숨겨졌거나 최소화된 창도 같다. 그 경우는 돌려주지 않는다(기능 도입 전과 같은 상태).
     /// </summary>
     private static void RestoreForegroundAfterBadgeMenu(IntPtr app)
     {
         if (app == IntPtr.Zero || app == _hwndMain || !User32.IsWindow(app)) return;
+        if (!User32.IsWindowVisible(app) || User32.IsIconic(app) || Dwmapi.IsCloaked(app)) return;
         if (Tray.ExitRequested || ModalDialogLoop.IsActive) return;
         if (User32.GetForegroundWindow() != _hwndMain) return;
         User32.SetForegroundWindow(app);

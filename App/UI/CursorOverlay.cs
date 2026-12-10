@@ -337,6 +337,29 @@ internal static class CursorOverlay
     }
 
     /// <summary>
+    /// 보이는 헤일로를 지금 스타일로 제자리에서 다시 그린다. 그리지 못했으면(DIB 재생성 실패 — 엔진이 마지막 프레임을 지웠다)
+    /// 가시로 치지 않는다 — 「정지 시 표시」 모드의 정지 분기는 가시면 다시 그리지 않아, 그대로 두면 커서가 움직일 때까지 헤일로가
+    /// 사라진 채였다(<see cref="LayeredCursorBase.Render"/> 반환 계약, 릴리즈 리뷰 2026-12-10).
+    /// </summary>
+    private static bool RenderVisible()
+    {
+        if (_engine!.Render(_currentStyle)) return true;
+        OnRenderFailed();
+        return false;
+    }
+
+    /// <summary>
+    /// 그리기 실패 뒤 처리 — 가시 플래그를 내리고 <b>진행 중 팝도 멈춘다</b> (릴리즈 리뷰 2026-12-10 2회차). 팝 타이머는 가시 여부를
+    /// 보지 않고 매 프레임 다시 그리므로, 멈추지 않으면 다음 프레임에 재생성이 성공한 순간 가시 플래그가 false 인 채 헤일로가 그려져
+    /// 셸 UI 위 숨김(<see cref="HideCursor"/> — 가시일 때만 동작)이 무력화됐다.
+    /// </summary>
+    private static void OnRenderFailed()
+    {
+        _isVisible = false;
+        StopPop();
+    }
+
+    /// <summary>
     /// cursor 위치 = DIB 정중앙. ShowAtCenter 가 monitor DPI + bbox 직접 계산해 정확한 좌상단 좌표 set.
     /// Render 가 같은 DPI 로 DIB 생성 → race 없음. 윈도우는 WS_VISIBLE 영구 박혀있어 ShowWindow 호출
     /// 불요 — Render 의 UpdateLayeredWindow 가 Full 알파로 표시 (딤은 셰이더 원별 알파).
@@ -346,18 +369,6 @@ internal static class CursorOverlay
     /// <see cref="MaybeReassertTopmost"/> (HandleCursorMotionTimer 양 모드 분기).
     /// </para>
     /// </summary>
-    /// <summary>
-    /// 보이는 헤일로를 지금 스타일로 제자리에서 다시 그린다. 그리지 못했으면(DIB 재생성 실패 — 엔진이 마지막 프레임을 지웠다)
-    /// 가시로 치지 않는다 — 「정지 시 표시」 모드의 정지 분기는 가시면 다시 그리지 않아, 그대로 두면 커서가 움직일 때까지 헤일로가
-    /// 사라진 채였다(<see cref="LayeredCursorBase.Render"/> 반환 계약, 릴리즈 리뷰 2026-12-10).
-    /// </summary>
-    private static bool RenderVisible()
-    {
-        if (_engine!.Render(_currentStyle)) return true;
-        _isVisible = false;
-        return false;
-    }
-
     private static void RenderAtCursor(POINT cursor)
     {
         if (_engine is null) return;
@@ -367,7 +378,7 @@ internal static class CursorOverlay
         {
             // 그리지 못했다(DIB 재생성 실패 — 엔진이 마지막 프레임을 지웠다). 가시로 치지 않아야 정지 시 표시 모드에서도 다음
             // 폴링이 다시 시도한다 (bug-hunt 2026-12-10).
-            _isVisible = false;
+            OnRenderFailed();
             return;
         }
 
