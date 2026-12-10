@@ -176,6 +176,12 @@ fix:
 
 마우스가 작업 표시줄 / 시작 버튼 / 검색 박스 / 트레이 아이콘 위에 있을 때 cursor 인디는 일반 영역과 동일하게 표시. 시스템 창은 system topmost 라 cursor 인디 (일반 `WS_EX_TOPMOST`) 가 시각적으로 가려질 수 있으나, 사용자 결정 — "작업 표시줄에 가려지겠지만 일관적이면 괜찮음". 이전 `WindowFromPoint + SystemHideClasses` 매칭 시 hide 분기는 제거됨 + `User32.WindowFromPoint` LibraryImport 도 제거 (cursor 만의 사용처였음). **(2026-06-01 재반전)** 위 '일관 표시' 결정을 사용자가 번복 — 셸 UI (작업 표시줄/시작/검색/트레이) 위에서는 cursor 인디를 **숨긴다** (위 "셸 UI 위에서 숨김" 문단). 시작 메뉴/검색이 immersive z-band 라 일반 topmost 가 위로 못 올라가는 OS 한계 때문에, 가려진 채 두기보다 깔끔히 숨기는 쪽으로 전환. **(PR-32)** 판정은 `IsOverShellUi` → `OverlaySuppressProbe`(클래식 메뉴 `#32768` 포함, 메인 Pointer 축 공유).
 
+### 시작·검색 창에 비친 헤일로 잔상 — 감수 (2026-12-10)
+
+마우스가 시작·검색 창 위로 넘어가면 헤일로는 즉시 숨는다(알파 0 블리트) — 그런데 그 창 **안쪽에** 헤일로가 멈춘 채 남아 보일 수 있다(사용자 실기). 실측(2026-12-10, 포터블 빌드 — 헤일로 창 사각형·커서·그 주변 화면을 기록하는 스크래치 프로브, 시작 창 위에 머무는 동안 0.1초 간격 캡처, 헤일로 색 번짐 픽셀 수로 가시 여부 판정): 경계를 넘는 순간 헤일로 창은 멈추고 **창 바깥 영역에서는 모든 캡처에서 바로 사라졌다** — KoEnVue 의 숨김은 제때 동작한다. 남는 것은 시작·검색 창의 **아크릴(뒤 화면을 흐리게 비추는) 배경에 비친 잔상**이다: 헤일로 bbox 가 커서(약 470px) 경계에 닿을 때 이미 절반이 그 창(immersive 밴드라 헤일로보다 위) 뒤에 들어가 비쳐 보이고, 헤일로가 투명해져도 DWM 이 그 비침을 곧바로 다시 그리지 않는다. 커서를 가만히 둔 세 번의 진입에서 잔상은 약 0.1초 · 0.4초 · 1.0초 뒤 사라졌다 — 들쭉날쭉한 것으로 보아 그 창이 다른 이유로 다시 그려질 때 갱신되는 듯하고, 그 계기가 없으면 더 남을 수 있다.
+
+**감수 (사용자 결정)** — 원인이 OS 의 합성 방식이다. 숨김 방식(제자리 알파 0)은 v1.0.5.0 과 같아 이번 변경의 회귀는 아닐 가능성이 높다(직접 대조하지는 않음). 줄여 볼 후보 하나는 시험하지 않았다: 끌 때 **보이는 채로 화면 밖으로 먼저 옮긴 뒤** 투명하게 — 헤일로가 움직이는 동안에는 비침이 실시간으로 따라오므로(창 뒤로 들어가는 모습이 비쳐 보인 것이 근거) DWM 이 「떠났다」 로 받아들일 가능성이 있다. 다시 다루게 되면 같은 프로브로 전후를 비교할 것.
+
 ### 트레이 메뉴 lazy 생성 / dispose 흐름
 
 디폴트 (`CursorIndicatorEnabled = true`) 에서는 부팅 시 윈도우/엔진/타이머가 정상 생성. 사용자가 트레이 "커서 헤일로 숨김" 체크박스를 클릭해 `CursorIndicatorEnabled = false` 로 끈 동안에는 윈도우/엔진/타이머 **모두 해제** — 메모리/CPU 비용 0. 다시 켜면 트레이 메뉴 클릭 → `IDM_CURSOR_TOGGLE` → `updateConfig(config with { CursorIndicatorEnabled = true })` → `HandleConfigChanged` OFF→ON 분기 → `Program.EnableCursorOverlay()` 가 (1) `CreateCursorOverlayWindow` (별도 HWND, `WS_EX_TRANSPARENT` 영구 ON) → (2) `CursorOverlay.Initialize(hwnd, config, _lastImeState, _lastCapsLockState)` 가 엔진 + 첫 DIB 사전 생성 → (3) `SetTimer(TIMER_ID_CURSOR_MOTION, CursorMotionPollMs or CursorAlwaysPollMs)`. koenvue_config.json 으로 `cursor_indicator_enabled = false` 를 명시 저장한 채 부팅하면 lazy 게이트가 동일하게 작동해 비용 0 보장.
