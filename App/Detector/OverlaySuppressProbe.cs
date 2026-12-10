@@ -75,8 +75,25 @@ internal static class OverlaySuppressProbe
     }
 
     /// <summary>
-    /// 커서 좌표 → <see cref="User32.WindowFromPoint"/> → <c>GA_ROOT</c> → suppress 여부.
-    /// WS_EX_TRANSPARENT 커서 헤일로는 통과되어 자기 감지 없음.
+    /// 루트의 <b>소유자</b> 클래스로 suppress 인지 — 루트 자체가 suppress 가 아닐 때의 두 번째 판정 (2026-12-10).
+    /// <para>
+    /// Win11 새 컨텍스트 메뉴(바탕화면·탐색기)는 WinUI 팝업 창(<c>Microsoft.UI.Content.PopupWindowSiteBridge</c>)에 그려지고,
+    /// 그 팝업의 소유자가 이미 숨김 목록에 있는 <c>XamlExplorerHostIslandWindow_WASDK</c> 다(실측). 루트 클래스만 보던 동안 이 메뉴
+    /// 위에서 커서 헤일로가 숨지 않았다 — 배지는 포그라운드가 그 소유자로 넘어가 FG 축으로 숨었다. 팝업 클래스를 목록에 넣지 않고
+    /// 소유자로 판정하므로 다른 WinUI 앱의 팝업(소유자 = 그 앱 창)은 영향이 없고, 셸 표면이 띄운 팝업만 그 표면과 같이 숨는다.
+    /// </para>
+    /// <para>
+    /// 클래스 규칙(<see cref="MatchesSuppressClass"/>)을 그대로 쓰므로 바탕화면·작업 표시줄(배지) 예외도 그대로다 — 바탕화면이 소유한
+    /// 탐색기 대화상자 위에서는 숨지 않는다. 프로세스 규칙은 보지 않는다 — 소유 창은 보통 같은 프로세스라 루트 판정이 이미 본다.
+    /// </para>
+    /// </summary>
+    internal static bool MatchesSuppressOwnerClass(string ownerClassName, AppConfig config, OverlaySuppressTarget target)
+        => MatchesSuppressClass(ownerClassName, config, target);
+
+    /// <summary>
+    /// 커서 좌표 → <see cref="User32.WindowFromPoint"/> → <c>GA_ROOT</c> → suppress 여부. 루트가 아니면 <c>GA_ROOTOWNER</c>
+    /// 의 클래스로 한 번 더 판정한다(<see cref="MatchesSuppressOwnerClass"/>) — 소유자가 없는 일반 최상위 창은 루트와 같아 추가
+    /// 조회가 없다. WS_EX_TRANSPARENT 커서 헤일로는 통과되어 자기 감지 없음.
     /// </summary>
     internal static bool IsOverSuppressSurface(
         POINT cursor, AppConfig config, OverlaySuppressTarget target)
@@ -87,7 +104,12 @@ internal static class OverlaySuppressProbe
         IntPtr root = User32.GetAncestor(hwnd, Win32Constants.GA_ROOT);
         if (root == IntPtr.Zero) root = hwnd;
 
-        return IsSuppressRoot(root, config, target);
+        if (IsSuppressRoot(root, config, target))
+            return true;
+
+        IntPtr rootOwner = User32.GetAncestor(hwnd, Win32Constants.GA_ROOTOWNER);
+        return rootOwner != IntPtr.Zero && rootOwner != root
+            && MatchesSuppressOwnerClass(WindowProcessInfo.GetClassName(rootOwner), config, target);
     }
 
     /// <summary>현재 커서 위치 기준. 메인 감지 틱·Forced Show 게이트용.</summary>
