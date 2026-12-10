@@ -83,6 +83,10 @@ internal static partial class Program
     private static int _fileConfigGeneration;
     private static int _fileConfigGenerationAtMenuOpen;
 
+    // 배지 오른쪽 클릭으로 연 메뉴에서 명령을 골랐을 때, 그 명령을 처리한 뒤 포그라운드를 돌려줄 앱 창 (OpenMenuFromBadge,
+    // 2026-12-10). 메인 스레드 전용.
+    private static IntPtr _foregroundToRestoreAfterMenuCommand;
+
     // 포그라운드 윈도우 + 앱별 위치 (메인 스레드 전용)
     private static IntPtr _lastForegroundHwnd;
     private static string _currentProcessName = "";
@@ -699,6 +703,17 @@ internal static partial class Program
                 if (hwnd == _hwndOverlay && _overlayDragPending)
                 {
                     EndOverlayPointerTrack(dismissIfClick: !_overlayDragPromoted);
+                    return IntPtr.Zero;
+                }
+                return User32.DefWindowProcW(hwnd, msg, wParam, lParam);
+
+            case Win32Constants.WM_RBUTTONUP:
+                // 배지 오른쪽 클릭 = 트레이 메뉴 (2026-12-10). 왼쪽 버튼을 누른 채(드래그·클릭 숨김 판정 중)면 그 흐름과 섞지 않는다.
+                // DefWindowProc 에 넘기지 않으므로 WM_CONTEXTMENU 도 생기지 않는다.
+                if (hwnd == _hwndOverlay)
+                {
+                    if (!_overlayDragPending)
+                        OpenMenuFromBadge();
                     return IntPtr.Zero;
                 }
                 return User32.DefWindowProcW(hwnd, msg, wParam, lParam);
@@ -1634,16 +1649,54 @@ internal static partial class Program
         _indicatorVisible = false;
     }
 
+    /// <summary>
+    /// 트레이 메뉴를 연다 — 트레이 아이콘 우클릭과 배지 오른쪽 클릭의 공용 진입점 (P4). 메뉴가 이미 열려 있으면(재진입 —
+    /// ShowMenu 가 거절한다) 설정 파일 변경 세대의 기준을 옮기지 않는다(<see cref="HandleRestoreIndicator"/>).
+    /// </summary>
+    private static void OpenTrayMenu()
+    {
+        if (!Tray.IsMenuInProgress)
+            _fileConfigGenerationAtMenuOpen = _fileConfigGeneration;
+        Tray.ShowMenu(_hwndMain, _config, _lastForegroundHwnd);
+    }
+
+    /// <summary>
+    /// 배지 오른쪽 클릭 (2026-12-10). 메뉴는 트레이와 같고, 닫힌 뒤 <b>포커스를 원래 앱으로 돌려준다</b> — 메뉴는 보이지 않는 메인 창을
+    /// 포그라운드로 삼아 열리므로(ShowMenu 의 SetForegroundWindow) 그대로 두면 Esc 로 닫은 뒤 이어 친 글자가 어디에도 들어가지
+    /// 않는다. 트레이에서 연 메뉴는 사용자가 이미 작업 표시줄을 눌렀으니 종전대로 둔다. 명령을 골랐으면(TrackPopupMenu 가
+    /// WM_COMMAND 를 post 한 뒤 돌아온다) 그 명령을 처리한 뒤에 돌려준다 — 다이얼로그가 떴으면 그쪽을 건드리지 않는다.
+    /// </summary>
+    private static void OpenMenuFromBadge()
+    {
+        if (Tray.IsMenuInProgress) return;
+        IntPtr app = User32.GetForegroundWindow();   // 배지는 WS_EX_NOACTIVATE 라 클릭해도 포그라운드는 그 앱이다
+        OpenTrayMenu();
+        if (User32.PeekMessageW(out _, _hwndMain, Win32Constants.WM_COMMAND, Win32Constants.WM_COMMAND, Win32Constants.PM_NOREMOVE))
+            _foregroundToRestoreAfterMenuCommand = app;
+        else
+            RestoreForegroundAfterBadgeMenu(app);
+    }
+
+    /// <summary>
+    /// 배지에서 연 메뉴가 닫힌 뒤 포그라운드를 <paramref name="app"/> 으로 돌려준다. 포그라운드가 아직 보이지 않는 메인 창일 때만 —
+    /// 사용자가 이미 다른 창으로 갔거나, 명령이 다이얼로그를 띄웠거나(모달), 종료 중이면 건드리지 않는다. 우리 스레드가 포그라운드라
+    /// SetForegroundWindow 가 허용된다.
+    /// </summary>
+    private static void RestoreForegroundAfterBadgeMenu(IntPtr app)
+    {
+        if (app == IntPtr.Zero || app == _hwndMain || !User32.IsWindow(app)) return;
+        if (Tray.ExitRequested || ModalDialogLoop.IsActive) return;
+        if (User32.GetForegroundWindow() != _hwndMain) return;
+        User32.SetForegroundWindow(app);
+    }
+
     private static void HandleTrayCallback(IntPtr lParam)
     {
         uint mouseEvent = (uint)(lParam.ToInt64() & Win32Constants.LOWORD_MASK);
         switch (mouseEvent)
         {
             case Win32Constants.WM_CONTEXTMENU:
-                // 메뉴가 이미 열려 있으면(재진입 — ShowMenu 가 거절한다) 기준을 옮기지 않는다.
-                if (!Tray.IsMenuInProgress)
-                    _fileConfigGenerationAtMenuOpen = _fileConfigGeneration;
-                Tray.ShowMenu(_hwndMain, _config, _lastForegroundHwnd);
+                OpenTrayMenu();
                 break;
             case Win32Constants.WM_LBUTTONUP:
                 // 좌클릭도 모달 중에는 막는다. §A 는 ShowMenu 에만 가드를 넣었는데 이 분기는 그 경로를
@@ -1780,6 +1833,22 @@ internal static partial class Program
     }
 
     private static void HandleMenuCommand(int commandId)
+    {
+        // 배지에서 연 메뉴의 명령이면 처리한 뒤 포커스를 원래 앱으로 돌려준다(OpenMenuFromBadge). 먼저 비운다 — 명령이 띄운
+        // 다이얼로그의 모달 루프 안에서 다른 메뉴가 열려도 이 값을 이어받지 않게.
+        IntPtr restoreForeground = _foregroundToRestoreAfterMenuCommand;
+        _foregroundToRestoreAfterMenuCommand = IntPtr.Zero;
+        try
+        {
+            HandleMenuCommandCore(commandId);
+        }
+        finally
+        {
+            RestoreForegroundAfterBadgeMenu(restoreForeground);
+        }
+    }
+
+    private static void HandleMenuCommandCore(int commandId)
     {
         Tray.HandleMenuCommand(commandId, _config, _hwndMain, _lastForegroundHwnd,
             currentConfig: () => _config,

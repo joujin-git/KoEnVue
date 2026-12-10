@@ -46,7 +46,9 @@ internal static partial class Tray
     /// <param name="hwndForeground">배지 주인 앱 — 기본 위치 메뉴의 위치 모드 판정용.</param>
     internal static void ShowMenu(IntPtr hwndMain, AppConfig config, IntPtr hwndForeground)
     {
-        if (!_initialized) return;
+        // 트레이 아이콘 등록 여부(_initialized)가 아니라 메인 창만 본다 — 메뉴는 아이콘 상태를 쓰지 않고, 배지 오른쪽 클릭
+        // (2026-12-10)은 tray_enabled=false 여도 메뉴를 연다. 아이콘을 끈 사용자에게는 이것이 유일한 메뉴 경로다.
+        if (hwndMain == IntPtr.Zero) return;
 
         // 모달 중에는 메뉴 자체를 열지 않는다 (1차 방어). EnableWindow(owner, false) 는 마우스·키보드만
         // 막을 뿐 explorer 가 post 하는 WM_TRAY_CALLBACK 은 중첩 루프가 그대로 디스패치하므로,

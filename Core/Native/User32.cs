@@ -141,6 +141,11 @@ internal static partial class User32
     [LibraryImport("user32.dll")]
     internal static partial IntPtr DispatchMessageW(ref MSG lpMsg);
 
+    /// <summary>큐를 들여다본다 — <c>wRemoveMsg</c> = <see cref="Win32Constants.PM_NOREMOVE"/> 면 꺼내지 않고 있는지만 본다.</summary>
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool PeekMessageW(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax, uint wRemoveMsg);
+
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool PostMessageW(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);

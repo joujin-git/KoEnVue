@@ -380,6 +380,9 @@ internal static class Win32Constants
     public const uint NIF_SHOWTIP        = 0x00000080;
     public const uint NOTIFYICON_VERSION_4 = 4;
 
+    // --- PeekMessage wRemoveMsg ---
+    public const uint PM_NOREMOVE        = 0x0000;
+
     // --- 표준 Win32 메시지 ---
     public const uint WM_NULL            = 0x0000;
     public const uint WM_CLOSE           = 0x0010;
@@ -401,6 +404,7 @@ internal static class Win32Constants
     public const uint WM_DPICHANGED     = 0x02E0;
     public const uint WM_LBUTTONDOWN     = 0x0201;
     public const uint WM_LBUTTONUP       = 0x0202;
+    public const uint WM_RBUTTONUP       = 0x0205;
     public const uint WM_MOUSEMOVE       = 0x0200;
     public const uint WM_CAPTURECHANGED  = 0x0215;
     public const uint WM_APP             = 0x8000;

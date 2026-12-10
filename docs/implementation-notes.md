@@ -810,12 +810,21 @@ P5 (`app.manifest asInvoker`, PR-03, v0.9.3.0) intentionally drops the `requireA
 
 `NOTIFYICON_VERSION_4` requires `WM_CONTEXTMENU` for right-click menu — shell grants foreground activation on `WM_CONTEXTMENU`. Handling `WM_RBUTTONUP` instead would result in menu items failing to respond because the tray app doesn't have keyboard focus.
 
+### Badge right-click menu (2026-12-10)
+
+배지 창의 `WM_RBUTTONUP` 이 트레이와 **같은 메뉴**를 연다 (`Program.OpenMenuFromBadge` → 공용 진입점 `OpenTrayMenu` → `Tray.ShowMenu`). 위 트레이 절과 달리 여기서는 `WM_RBUTTONUP` 이 맞다 — 클릭은 우리 스레드의 배지 창이 받은 실제 입력이라 `ShowMenu` 의 `SetForegroundWindow(hwndMain)` 이 허용된다(마지막 입력을 받은 프로세스). `DefWindowProc` 에 넘기지 않으므로 `WM_CONTEXTMENU` 는 생기지 않는다. 왼쪽 버튼 추적 중(`_overlayDragPending` — 드래그·클릭 숨김 판정)이면 무시해 그 흐름과 섞지 않는다.
+
+- **트레이 아이콘이 꺼져 있어도 연다** — `ShowMenu` 의 첫 가드를 `_initialized`(트레이 아이콘 등록 여부)에서 `hwndMain == Zero` 로 바꿨다. 메뉴 빌드·명령 처리는 아이콘 상태(`_notifyIcon`·`_currentIcon`)를 쓰지 않는다. `tray_enabled=false` 사용자에게는 이것이 유일한 메뉴 경로다.
+- **닫힌 뒤 포커스를 원래 앱으로 돌려준다** — 메뉴는 보이지 않는 메인 창을 포그라운드로 삼아 열리므로, 그대로 두면 Esc 로 닫은 뒤 이어 친 글자가 어디에도 들어가지 않는다(배지는 타이핑하던 앱 위에 있다). 클릭 시점의 포그라운드(배지는 `WS_EX_NOACTIVATE` 라 그 앱이다)를 기억했다가, `TrackPopupMenu` 가 돌아온 뒤 큐에 `WM_COMMAND` 가 없으면(명령 없이 닫힘) 바로, 있으면 `HandleMenuCommand` 가 그 명령을 처리한 뒤 `RestoreForegroundAfterBadgeMenu` 로 돌려준다. 포그라운드가 아직 메인 창일 때만 — 사용자가 이미 다른 창으로 갔거나, 명령이 다이얼로그를 띄운 중(모달)이거나, 종료 중(`Tray.ExitRequested`)이면 건드리지 않는다. 모달 다이얼로그가 닫힌 뒤 OS 가 포그라운드를 메인 창에 돌려준 경우도 이 경로가 앱으로 돌려준다. 트레이에서 연 메뉴는 사용자가 이미 작업 표시줄을 눌렀으니 종전대로 둔다.
+- 메뉴 위 포인터의 배지 숨김·복원(`HandleOwnMainForeground`)은 트레이 메뉴와 같은 경로를 탄다.
+- 테스트: `BadgeContextMenuTests` — `_hwndMain` 을 Zero 로 둬 실제 메뉴는 띄우지 않고, 메뉴 열기 경로가 남기는 「메뉴를 열 때의 설정 파일 변경 세대」 기록으로 라우팅(배지 창만 · 헤일로 창 아님 · 왼쪽 버튼 추적 중 아님)을 고정. 메뉴 열기 호출을 빼면 실패함을 확인(음성 대조). 실제 메뉴·포커스 복귀는 실기 확인 몫.
+
 ### Menu handle lifetime (2단 중첩 이후)
 
 2026-08-04 의 대분류 서브메뉴 도입으로 `ShowMenu` 의 중첩이 2단이 됐다. 매 호출마다 `CreatePopupMenu` **9회**(서브메뉴 8 + 최상위 1)이고 해제는 `DestroyMenu(hMenu)` **한 줄**뿐인데, 이는 `DestroyMenu` 가 `MF_POPUP` 으로 부착된 서브메뉴를 **재귀적으로** 파괴하기 때문이다. 성립 조건은 두 가지다.
 
 1. **생성한 서브메뉴가 모두 부모에 부착될 것** — 부착 실패·누락 시 그 핸들은 고아가 된다. 현재 `MF_POPUP` 부착이 8회로 생성 수와 짝이 맞고, 부착은 전부 무조건 경로다(항목 추가만 조건부인 곳이 있어도 부착 자체는 분기 밖).
-2. **생성 이후 이탈 경로가 없을 것** — 조기 `return` 3개(`_initialized` · `ModalDialogLoop.RejectReentry` · 메뉴 자신의 재진입 가드 `_menuInProgress`, bug-hunt 2026-12-10)는 첫 `CreatePopupMenu` **앞**에 있고 `throw` 도 없다. 재진입 가드는 `ShowMenu` 에 남고 생성 본문은 `ShowMenuCore` 로 옮겨 `try/finally` 로 감쌌다. 새 가드를 추가할 때 이 순서를 깨면 곧바로 누수가 된다.
+2. **생성 이후 이탈 경로가 없을 것** — 조기 `return` 3개(`hwndMain == Zero` — 2026-12-10 전엔 `_initialized` · `ModalDialogLoop.RejectReentry` · 메뉴 자신의 재진입 가드 `_menuInProgress`, bug-hunt 2026-12-10)는 첫 `CreatePopupMenu` **앞**에 있고 `throw` 도 없다. 재진입 가드는 `ShowMenu` 에 남고 생성 본문은 `ShowMenuCore` 로 옮겨 `try/finally` 로 감쌌다. 새 가드를 추가할 때 이 순서를 깨면 곧바로 누수가 된다.
 
 **누수 확인법** — HMENU 는 커널 핸들이 아니라 **USER 오브젝트**라 `Process.HandleCount` 로는 안 잡힌다. `GetGuiResources(hProcess, GR_USEROBJECTS=1)` 로 센다.
 
