@@ -31,9 +31,14 @@ internal static partial class Tray
     internal static bool IsMenuInProgress => _menuInProgress;
 
     /// <summary>
-    /// 트레이 아이콘이 지금 셸에 <b>실제로 등록돼</b> 있는가 — 배지를 숨긴 뒤 화면에서 되돌릴 경로(트레이 좌클릭·트레이 메뉴)가 있는지의
-    /// 기준. 설정값(<c>tray_enabled</c>)이 아니라 등록 상태를 본다: 켜져 있어도 등록 재시도를 포기했거나 탐색기가 죽어 있으면 아이콘이
-    /// 없다 (릴리즈 리뷰 2026-12-10 3회차). 꺼져 있거나 재등록 중이면 <c>_notifyIcon</c> 이 null 이라 함께 false 다.
+    /// 트레이 아이콘 <b>등록에 성공했다고 아는 상태</b>인가 — 배지를 숨긴 뒤 화면에서 되돌릴 경로(트레이 좌클릭·트레이 메뉴)가 있는지의
+    /// 기준. 설정값(<c>tray_enabled</c>)이 아니라 등록 결과를 본다: 켜져 있어도 등록이 실패했거나 재시도를 포기했으면 false 다
+    /// (릴리즈 리뷰 2026-12-10 3회차). 꺼져 있거나 재등록 중이면 <c>_notifyIcon</c> 이 null 이라 함께 false 다.
+    /// <para>
+    /// 셸의 실제 상태를 다시 확인하지는 않는다(4회차) — 등록에 성공한 <b>뒤</b> 탐색기가 죽은 구간에는 true 로 남는다. 그 경우는
+    /// 탐색기가 다시 뜨며 TaskbarCreated → <see cref="Recreate"/> 가 아이콘을 되살려 되돌릴 경로가 돌아오므로 감수한다. 판정
+    /// 시점에 셸에 물어 확인하는 방법은 메뉴 열기·명령 적용 경로에 블로킹 IPC 를 넣게 돼 쓰지 않는다.
+    /// </para>
     /// </summary>
     internal static bool IsIconRegistered => _notifyIcon is { IsAdded: true };
 
