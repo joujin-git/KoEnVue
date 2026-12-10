@@ -120,7 +120,7 @@ internal static class I18n
         [I18nKey.OpacityLow]               = ("연하게", "Low"),
 
         // 트레이 메뉴 — 대분류 서브메뉴. 부모가 대상을 밝히므로 자식 라벨에는 접두를 두지 않는다
-        // ("한/영 배지 ▸ 전환 강조"). 최상위에 남는 숨김 토글 2종만 접두를 유지한다.
+        // ("한/영 배지 ▸ 전환 강조"). 최상위에 남는 표시 토글 2종만 접두를 유지한다.
         [I18nKey.MenuBadgeGroup]           = ("한/영 배지", "Hangul/English badge"),
         [I18nKey.MenuCursorGroup]          = ("커서 헤일로", "Cursor halo"),
 

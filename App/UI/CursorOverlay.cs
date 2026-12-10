@@ -537,11 +537,8 @@ internal static class CursorOverlay
     /// </summary>
     private static bool IsOverShellUi(POINT cursor)
     {
-        IntPtr hwnd = User32.WindowFromPoint(cursor);
-        if (hwnd == IntPtr.Zero) return false;
-
-        IntPtr root = User32.GetAncestor(hwnd, Win32Constants.GA_ROOT);
-        if (root == IntPtr.Zero) root = hwnd;
+        IntPtr root = WindowProcessInfo.GetRootWindowAt(cursor);
+        if (root == IntPtr.Zero) return false;
 
         if (root == _lastShellHwnd) return _lastShellResult;
 

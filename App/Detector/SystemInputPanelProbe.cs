@@ -17,72 +17,95 @@ namespace KoEnVue.App.Detector;
 /// </para>
 ///
 /// <para>
-/// 프레임 한가운데 점에 실제로 떠 있는 최상위 창을 <see cref="User32.WindowFromPoint"/> 로 찾고, 같은 높이에서 왼쪽으로 그 창이
-/// 끝나는 경계까지 따라간다 — 포인터 suppress 축(<see cref="OverlaySuppressProbe"/>)과 같은 판정이라 화면에 보이는 것과 맞는다.
-/// 호출 수는 수십 회(성긴 걸음 + 이분 탐색)이고 다른 스레드 창에 메시지를 보내지 않는다. 감지 스레드(경계가 바뀌면 위치를 다시
-/// 잡게 — 시작 메뉴는 열리는 애니메이션 동안 경계가 아직 안 잡힐 수 있다)와 메인 스레드(위치 계산)가 함께 쓴다. 상태가 없어
-/// 스레드 안전하다.
+/// 프레임 세로 가운데 높이의 가로선을 <b>모니터 왼쪽 끝부터 프레임 왼쪽 끝까지</b> 짚어, 셸 패널(시스템 입력 프로세스의
+/// 최상위 CoreWindow)이 잡히는 <b>가장 왼쪽</b> x 를 돌려준다 — 포인터 suppress 축(<see cref="OverlaySuppressProbe"/>)과 같은
+/// 판정(<see cref="WindowProcessInfo.GetRootWindowAt"/>)이라 화면에 보이는 것과 맞는다. 패널이 프레임보다 왼쪽으로 나와 있지
+/// 않으면 <c>frame.Left</c>(종전 기준) 그대로다. 결과는 항상 <c>frame.Left</c> 이하 — 무엇이 잘못 잡혀도 최악이 종전 자리다.
+/// </para>
+///
+/// <para>
+/// <b>"가운데에서 왼쪽으로 이어진 구간의 끝" 이 아니라 "가장 왼쪽에서 잡히는 곳" 인 이유</b> (릴리즈 리뷰 5회차): 시작 메뉴가
+/// 띄우는 오른쪽 클릭 메뉴·툴팁, 이모지 패널 같은 다른 최상위 창이 그 가로선 위에 뜨면 이어진 구간이 거기서 끊겨, 배지가 그 창
+/// 오른쪽 끝으로 밀렸다가 창이 닫히면 돌아올 수 있었다. 가장 왼쪽 기준은 선 중간이 가려져도 값이 같다. 가림이 패널의 왼쪽 끝
+/// 자체를 덮을 때만 값이 달라지고, 그때도 <c>frame.Left</c> 를 넘지 않는다. 패널 식별도 클래스만 보지 않고 프로세스까지 본다 —
+/// 같은 클래스의 최상위 창이 입력 UI(<c>TextInputHost</c> — 이모지·클립보드 패널)·알림 센터 등에도 있다(실측).
+/// </para>
+///
+/// <para>
+/// 호출 수는 (프레임 왼쪽 − 모니터 왼쪽)/32 + 몇 회(이분 탐색)이고 다른 스레드 창에 메시지를 보내지 않는다. 감지 스레드(값이
+/// 바뀌면 위치를 다시 잡게 — 시작 메뉴는 열리는 애니메이션 동안 패널이 아직 안 잡힐 수 있다)와 메인 스레드(위치 계산)가 함께
+/// 쓴다. 상태가 없어 스레드 안전하다.
 /// </para>
 /// </summary>
 internal static class SystemInputPanelProbe
 {
-    /// <summary>왼쪽으로 따라갈 때의 성긴 걸음 (물리 px). 경계는 이어서 이분 탐색으로 1px 까지 좁힌다.</summary>
+    /// <summary>가로선을 짚는 성긴 걸음 (물리 px). 경계는 이어서 이분 탐색으로 1px 까지 좁힌다.</summary>
     private const int CoarseStepPx = 32;
 
     /// <summary>
     /// <paramref name="frame"/>(포그라운드 시스템 입력 창의 DWM 프레임) 자리에 실제로 보이는 패널의 왼쪽 끝 x.
-    /// 프레임 가운데에 셸 패널이 잡히지 않으면(아직 열리는 중 등) <c>frame.Left</c> — 종전 기준 그대로다.
+    /// 패널이 프레임 왼쪽 밖으로 나와 있지 않거나 잡히지 않으면(아직 열리는 중 등) <c>frame.Left</c>. 항상 <c>frame.Left</c> 이하.
     /// </summary>
     internal static int ResolveVisibleLeft(RECT frame)
     {
-        int seedX = frame.Left + (frame.Right - frame.Left) / 2;
-        int seedY = frame.Top + (frame.Bottom - frame.Top) / 2;
+        int lineY = frame.Top + (frame.Bottom - frame.Top) / 2;
+        int centerX = frame.Left + (frame.Right - frame.Left) / 2;
+        int minX = DpiHelper.GetMonitorRect(DpiHelper.GetMonitorFromPoint(centerX, lineY)).Left;
 
-        IntPtr panel = RootAt(seedX, seedY);
-        if (panel == IntPtr.Zero
-            || !string.Equals(WindowProcessInfo.GetClassName(panel), DefaultConfig.ShellCoreWindowClass, StringComparison.Ordinal))
-            return frame.Left;
+        // 한 번의 탐색 안에서 같은 창을 거듭 조회하지 않게 직전 결과만 기억한다(호출 사이에는 남지 않는다).
+        IntPtr knownPanel = IntPtr.Zero;
+        IntPtr knownOther = IntPtr.Zero;
+        return FindLeftmostHit(minX, frame.Left, CoarseStepPx, x =>
+        {
+            IntPtr root = WindowProcessInfo.GetRootWindowAt(new POINT(x, lineY));
+            if (root == IntPtr.Zero) return false;
+            if (root == knownPanel) return true;
+            if (root == knownOther) return false;
 
-        int minX = DpiHelper.GetMonitorRect(DpiHelper.GetMonitorFromPoint(seedX, seedY)).Left;
-        return FindLeftEdge(seedX, minX, CoarseStepPx, x => RootAt(x, seedY) == panel);
+            bool isPanel = IsShellPanel(root);
+            if (isPanel) knownPanel = root;
+            else knownOther = root;
+            return isPanel;
+        });
     }
 
     /// <summary>
-    /// <paramref name="isInside"/> 가 참인 <paramref name="seedX"/> 에서 왼쪽으로 가며, 참인 가장 왼쪽 x 를 찾는다(경계 바로 안쪽).
-    /// <paramref name="minX"/> 까지 전부 참이면 <paramref name="minX"/>. 안쪽 구간이 seed 에서 왼쪽으로 이어져 있다고 전제한다.
+    /// <paramref name="minX"/>~<paramref name="maxX"/> 를 왼쪽부터 <paramref name="coarseStep"/> 간격으로(마지막은
+    /// <paramref name="maxX"/> 자체) 짚어, <paramref name="isPanel"/> 이 참인 <b>가장 왼쪽</b> x 를 찾는다 — 처음 참이 나온
+    /// 표본과 그 직전 표본 사이를 이분 탐색으로 좁힌다. 어디서도 참이 아니거나 구간이 비어 있으면 <paramref name="maxX"/>.
+    /// 걸음보다 좁은 틈·조각은 보지 못한다(오차는 걸음 미만).
     /// </summary>
-    internal static int FindLeftEdge(int seedX, int minX, int coarseStep, Func<int, bool> isInside)
+    internal static int FindLeftmostHit(int minX, int maxX, int coarseStep, Func<int, bool> isPanel)
     {
-        if (seedX <= minX) return seedX;
+        if (maxX <= minX) return maxX;
 
-        int inside = seedX;
-        int outside;
-        while (true)
+        int lastMiss = minX - 1;
+        for (int x = minX; ; x += coarseStep)
         {
-            int next = Math.Max(inside - coarseStep, minX);
-            if (!isInside(next))
+            int sample = Math.Min(x, maxX);
+            if (isPanel(sample))
             {
-                outside = next;
-                break;
+                int outside = lastMiss;
+                int inside = sample;
+                while (inside - outside > 1)
+                {
+                    int mid = outside + (inside - outside) / 2;
+                    if (isPanel(mid)) inside = mid;
+                    else outside = mid;
+                }
+                return inside;
             }
-            inside = next;
-            if (inside == minX) return minX;
-        }
 
-        while (inside - outside > 1)
-        {
-            int mid = outside + (inside - outside) / 2;
-            if (isInside(mid)) inside = mid;
-            else outside = mid;
+            if (sample == maxX) return maxX;
+            lastMiss = sample;
         }
-        return inside;
     }
 
-    private static IntPtr RootAt(int x, int y)
-    {
-        IntPtr hwnd = User32.WindowFromPoint(new POINT(x, y));
-        if (hwnd == IntPtr.Zero) return IntPtr.Zero;
-        IntPtr root = User32.GetAncestor(hwnd, Win32Constants.GA_ROOT);
-        return root == IntPtr.Zero ? hwnd : root;
-    }
+    /// <summary>
+    /// 시작 메뉴·검색 창의 패널인가 — 최상위 CoreWindow <b>이면서</b> 시스템 입력 프로세스 소유. 클래스만으로는 부족하다
+    /// (<see cref="DefaultConfig.ShellCoreWindowClass"/> 주석). 프로세스 조회는 클래스가 맞는 창에만 한다.
+    /// </summary>
+    private static bool IsShellPanel(IntPtr root) =>
+        string.Equals(WindowProcessInfo.GetClassName(root), DefaultConfig.ShellCoreWindowClass, StringComparison.Ordinal)
+        && DefaultConfig.IsSystemInputProcess(WindowProcessInfo.GetProcessName(root));
 }

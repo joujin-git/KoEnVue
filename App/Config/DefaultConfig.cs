@@ -150,8 +150,10 @@ internal static partial class DefaultConfig
     ];
 
     /// <summary>
-    /// 시작 메뉴·검색 창의 최상위 창 클래스. 일반 UWP 앱의 CoreWindow 는 <c>ApplicationFrameWindow</c> 안에 들어가 최상위가
-    /// 아니므로, 최상위 창이 이 클래스면 셸의 패널이다 — <c>SystemInputPanelProbe</c> 가 프로세스 조회 없이 가려내는 데 쓴다.
+    /// 시작 메뉴·검색 창의 최상위 창 클래스. <b>이 클래스만으로 셸 패널이라 단정할 수 없다</b> — 같은 클래스의 최상위 창이
+    /// <c>TextInputHost</c>(이모지·클립보드 패널)·<c>ShellExperienceHost</c>(알림 센터)·중단된 UWP 앱에도 있다(실측, 릴리즈 리뷰
+    /// 5회차 — 평소엔 클로킹돼 포인터 판정에 안 잡힐 뿐). <c>SystemInputPanelProbe</c> 는 이 클래스로 먼저 거르고
+    /// <see cref="IsSystemInputProcess"/> 로 프로세스까지 확인한다.
     /// </summary>
     public const string ShellCoreWindowClass = "Windows.UI.Core.CoreWindow";
 

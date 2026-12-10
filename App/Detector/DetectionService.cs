@@ -144,6 +144,14 @@ internal static class DetectionService
     private static bool RectsEqual(in RECT a, in RECT b) =>
         a.Left == b.Left && a.Top == b.Top && a.Right == b.Right && a.Bottom == b.Bottom;
 
+    /// <summary>
+    /// 시스템 입력 창(시작 메뉴·검색 창)에서 배지의 기준점이 바뀌었는가 — 프레임이 다르거나, <b>프레임은 같아도</b> 실제로 보이는
+    /// 왼쪽 끝이 다르다. 뒤 조건이 빠지면 시작 메뉴가 열리는 동안 프레임 기준으로 잡힌 첫 자리(실측 135px 안쪽)에 배지가 굳는다
+    /// (<see cref="TrackSystemInputFrame"/>). 판정만 떼어 테스트로 고정한다 — 실제 창이 있어야 하는 나머지는 실기 몫.
+    /// </summary>
+    internal static bool SystemInputAnchorChanged(in RECT frame, int visibleLeft, in RECT lastFrame, int lastVisibleLeft) =>
+        !RectsEqual(frame, lastFrame) || visibleLeft != lastVisibleLeft;
+
     internal static void RunLoop(DetectionHost host)
     {
         var state = new DetectionState
@@ -574,9 +582,11 @@ internal static class DetectionService
         // 프레임이 같아도 **실제로 보이는 왼쪽 끝**이 달라지면 위치를 다시 잡는다 (2026-12-10). 배지의 가로 위치는 그 값으로
         // 정해지는데(Overlay.GetDefaultPosition), 시작 메뉴는 열리는 동안 패널이 아직 잡히지 않아 첫 계산이 프레임 기준으로 나올
         // 수 있다 — 패널이 잡히는 틱에 다시 알려야 배지가 제자리로 간다. 포인터 판정 수십 회라 매 틱 불러도 가볍다.
+        // 값은 패널의 왼쪽 끝이 실제로 움직일 때만 바뀐다 — 가로선 중간에 다른 창(시작 메뉴의 오른쪽 클릭 메뉴 등)이 떠도 같다
+        // (SystemInputPanelProbe 가 "가장 왼쪽에서 잡히는 곳" 을 본다, 릴리즈 리뷰 5회차).
         int visibleLeft = SystemInputPanelProbe.ResolveVisibleLeft(currentFrame);
-        if (!RectsEqual(currentFrame, state.LastSystemInputFrame)
-            || visibleLeft != state.LastSystemInputVisibleLeft)
+        if (SystemInputAnchorChanged(currentFrame, visibleLeft,
+                state.LastSystemInputFrame, state.LastSystemInputVisibleLeft))
         {
             foregroundChanged = true;
             state.LastSystemInputFrame = currentFrame;

@@ -33,6 +33,21 @@ internal static class WindowProcessInfo
     }
 
     /// <summary>
+    /// 화면 좌표에 실제로 떠 있는 창의 최상위(<c>GA_ROOT</c>) 창. 그 자리에 창이 없으면 <see cref="IntPtr.Zero"/>.
+    /// 포인터 판정(배지·헤일로 suppress)과 시작·검색 창 경계 탐색이 **같은 판정**을 쓰도록 한 곳에 둔다 — 종전엔 세 곳에 같은
+    /// 세 줄이 따로 있었다(릴리즈 리뷰 5회차, P4). <c>WindowFromPoint</c> 는 클로킹된 창과 <c>WS_EX_TRANSPARENT</c> 창을
+    /// 건너뛰고, 호출 스레드 소유가 아닌 창에는 메시지를 보내지 않는다.
+    /// </summary>
+    public static IntPtr GetRootWindowAt(POINT point)
+    {
+        IntPtr hwnd = User32.WindowFromPoint(point);
+        if (hwnd == IntPtr.Zero) return IntPtr.Zero;
+
+        IntPtr root = User32.GetAncestor(hwnd, Win32Constants.GA_ROOT);
+        return root == IntPtr.Zero ? hwnd : root;
+    }
+
+    /// <summary>
     /// HWND로부터 프로세스 이름 조회.
     /// UWP 앱은 ApplicationFrameHost가 윈도우 프레임을 소유하므로,
     /// 자식 윈도우를 탐색하여 실제 앱 프로세스 이름을 반환한다.

@@ -195,9 +195,9 @@ internal static partial class Program
     private static void ShowAfterDrop(int x, int y, IntPtr dragTargetHwnd, bool hiddenOnDragEnd)
     {
         if (hiddenOnDragEnd) return;
-        // 드래그 중(sizemove 루프 안)에 숨김이 시작됐으면 다시 그리지 않는다 (bug-hunt 2026-12-10). 리로드의 「배지 숨김」·잠금·
+        // 드래그 중(sizemove 루프 안)에 숨김이 시작됐으면 다시 그리지 않는다 (bug-hunt 2026-12-10). 리로드로 켜진 배지 숨김(user_hidden)·잠금·
         // 주인 앱 끄기·비한국어 숨김은 페이드아웃을 시작하고 가시 플래그를 내리는데, 숨김 자체는 페이드가 끝나야 걸려 놓는 시점엔
-        // 보류분이 없다. 종전엔 그 상태로 다시 띄워 「배지 숨김」 이 켜진 채 배지가 굳거나, 끈 앱 위에 글로벌 스타일로 다시 그렸다.
+        // 보류분이 없다. 종전엔 그 상태로 다시 띄워 user_hidden 이 켜진 채 배지가 굳거나, 끈 앱 위에 글로벌 스타일로 다시 그렸다.
         // 남은 페이드는 놓은 자리에서 끝난다(EndDrag 가 좌표를 맞췄다).
         if (!_indicatorVisible || _config.UserHidden || IsHiddenByLock) return;
 
