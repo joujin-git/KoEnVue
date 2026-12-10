@@ -334,7 +334,7 @@ Clamp bounds use `Math.Max(workArea.Left, workArea.Right - w)` as the upper limi
 `StartMenuExperienceHost` / `SearchHost` / `SearchApp` (`DefaultConfig.SystemInputProcesses`) are special. TOPMOST z-band cannot rise above these shell UI surfaces, so any saved position that ends up under them becomes unreachable.
 
 - Drag save is skipped; early-return `Overlay.Show` does not call `ClampToVisibleArea` (intentional — position is ephemeral)
-- `GetDefaultPosition` places the indicator just above the window's visual top-left corner: `(visibleLeft, frame.Top - labelH - DpiHelper.Scale(SystemInputGapLogicalPx, monitorDpiScale))`, clamped to `workArea.Top` — the gap constant is logical px (96 DPI baseline), multiplied by the target monitor's DPI scale so the visual spacing is invariant across monitors
+- `GetDefaultPosition` places the indicator just above the window's visual top-left corner: `(visibleLeft + DpiHelper.Scale(SystemInputEdgeInsetLogicalPx, monitorDpiScale), frame.Top - labelH - DpiHelper.Scale(SystemInputGapLogicalPx, monitorDpiScale))`, clamped to `workArea.Top` — the gap constant is logical px (96 DPI baseline), multiplied by the target monitor's DPI scale so the visual spacing is invariant across monitors
 - **가로는 실제로 보이는 창의 왼쪽 끝 (`SystemInputPanelProbe.ResolveVisibleLeft`, 2026-12-10)** — `frame.Left` 가 아니다. 사용자 실기: 검색 창에서는 배지가 창 왼쪽 끝인데 시작 메뉴에서는 안쪽에 놓였다. 실측(3440×1440·100%, 창을 연 지 1.5초 뒤 모니터 전체를 8px 격자로 `WindowFromPoint` 해 최상위 창별 범위를 구하는 스크래치 프로브 — 일반 창으로 한 양성 대조에서 DWM 프레임과 ±4px 일치, 시작·검색 각 2회 같은 값):
 
   | 열린 창 | 포그라운드 | 포그라운드 DWM 프레임 | 실제로 짚이는 창 | 종전 배지 x |
@@ -366,12 +366,22 @@ Clamp bounds use `Math.Max(workArea.Left, workArea.Right - w)` as the upper limi
       - 사용자 눈 확인은 아직 ⊘ (위는 창 좌표와 캡처로 잰 것).
 - **릴리즈 리뷰 6회차 (2026-12-10, `65cc9f5..aa532e2` 의 코드 변경 — 5회차 수정 `d5fcee9` 와 열리는 순간 수정 `d96bd77`)**: 16건 중 9건 확정, **전부 low** (루프 종료 조건). 동작을 바꾸는 수정은 하지 않았다 — 리뷰가 본 코드와 내보낼 코드를 같게 두기 위해서다. 주석·테스트·문서만 손봤다(패널 식별 판정을 문자열만 받는 함수로 떼어 낸 것 1건은 기계적 추출).
   - **(감수) 「모니터 왼쪽 끝에서 잡히면 미확정」 의 기준점이 모니터 rect 왼쪽의 한 점** — 작업 영역 왼쪽이 모니터 왼쪽과 다른 구성(화면 왼쪽에 붙은 앱바)이나 더 위 밴드의 창이 그 점을 덮은 경우에는 열리는 순간을 가려내지 못해 배지가 그 자리에서 미끄러져 올 수 있다. 리뷰는 함수 수준에서 확정했고(술어 `x >= 64`, minX 0 → 64), 그 구성에서 시작 창이 실제로 어디서부터 잡히는지는 미실측. 이 PC 는 작업 영역 왼쪽 = 모니터 왼쪽이라 해당 없음. 제안된 한 줄 수정(`minX` 를 작업 영역 왼쪽으로)은 이 PC 에서 값이 같아 효과를 확인할 수 없다 — 다음에 그 구성을 잴 수 있을 때 다시 본다.
-  - **(감수 · ⊘ 미실측) 작업 표시줄 맞춤 = 왼쪽** — 패널의 판정 영역이 모니터 왼쪽 끝에 닿으면 같은 규칙이 열린 뒤에도 매번 `frame.Left` 를 돌려줘 왼쪽 끝 보정이 꺼진다(종전 릴리즈와 같은 자리, 회귀 아님). 주석이 「차이가 없다」 고 단정했으나 재 본 적이 없어 「미실측」 으로 고쳤다. 모든 실측은 가운데 맞춤이다.
+  - **(실측으로 해소) 작업 표시줄 맞춤 = 왼쪽** — 리뷰는 「패널의 판정 영역이 모니터 왼쪽 끝에 닿으면 왼쪽 끝 보정이 꺼진다, 주석의 『차이가 없다』 는 재 본 적이 없다」 고 짚었다. 같은 날 사용자가 왼쪽 맞춤으로 바꿔 쟀다(아래 「배지를 보이는 테두리에」): 시작 메뉴의 프레임이 (0,502)-(858,1392) 이고 패널도 x 0 부터 잡혀 **프레임 왼쪽 = 패널 왼쪽 끝 = 0** — 보정할 것이 없다. 주석을 실측값으로 고쳤다.
   - **(감수) 가림 내성의 한계** — 가림이 패널 왼쪽 끝과 그 안쪽 첫 표본점 사이(걸음 격자에 따라 0~31px)에서 시작하면 그 조각을 놓쳐 값이 가림의 오른쪽 끝(최대 `frame.Left`)으로 바뀐다. 리뷰의 전수 스윕(L 1000~1280): 「값이 바뀐다 ⇔ 가림 시작이 (L, 첫 격자점] 안」. 이 PC 의 배치에서는 그 조각이 2px(끝 1150, 첫 표본 1152)이고 실측한 메뉴 3건(왼쪽 끝 1226~1296)은 영향 없음. 걸음을 줄이면 좁아지지만 틱당 호출이 늘어 두었다. 주석 3곳의 「가림이 왼쪽 끝 자체를 덮을 때만 달라진다」·「오차는 걸음 미만」·「왼쪽 끝이 실제로 움직일 때만 바뀐다」 를 실제 조건으로 정정하고, 현재 값을 테스트(`패널_왼쪽_끝_바로_안쪽에서_시작하는_가림은_놓친다`)로 적어 뒀다.
   - **(주석 정정) 「무엇이 잘못 잡혀도 최악이 종전 자리」 는 틀렸다** — 상한이 `frame.Left` 일 뿐, 패널이 아닌 것이 패널로 잘못 잡히면 더 왼쪽으로 간다(열리는 순간의 x=0 이 그 방향). 패널 식별(클래스 + 프로세스 이름)은 같은 세션의 다른 프로그램이 흉내 낼 수 있으나(리뷰가 일반 프로세스에서 같은 클래스 이름 등록을 재현) 영향은 배지 가로 위치뿐이라 감수.
   - **(주석 정정) 열리는 순간의 원인 서술** — 주석 4곳·문서 1곳이 여전히 「패널이 아직 잡히지 않아」 라고 적고 있었다. 실측은 「창 전체가 잡힌다」 이고, 첫 계산이 프레임 기준인 것은 미확정 규칙 덕이다.
   - **(테스트 보강)** ① `frame.Left` 상한 — 종전 표본(1400)은 다음 격자점(1312) 밖이라 「마지막 표본을 `frame.Left` 로 자르지 않는」 변형도 통과했다. 1292·1300 추가 → 그 변형에서 2개 실패(음성 대조). ② 패널 식별 규칙 — `IsShellPanel(className, processName)` 로 떼어 (같은 클래스·`TextInputHost` → 아님 / 같은 클래스·시스템 입력 프로세스 → 맞음 / 다른 클래스·`StartMenuExperienceHost` → 아님) 고정 → 프로세스 조건을 빼면 3개 실패(음성 대조). 397 통과. 탐색 안의 hwnd 기억(`knownPanel`/`knownOther`)은 실제 창이 있어야 해 여전히 테스트 밖 — 실기로 확인된 경로(패널 1150, 가림 3건)가 근거다.
   - **실측 ✅ (`123461d` 포터블 빌드 — 패널 식별을 함수로 떼어 낸 뒤의 실제 exe)**: 같은 시계열 프로브, 시작 1회·검색 1회. 시작 메뉴 — 열린 직후 창 전체 판정(배지는 1291 쪽) → 0.158초에 패널 잡힘 → 최종 (1150,450)-(1209,498), 배지 x 최솟값 1150. 검색 창 — (983,450)-(1042,498). 앞선 `d96bd77` 재측정과 같은 값이다.
+- **배지를 눈에 보이는 테두리에 (2026-12-10, 사용자 제안 — 리뷰 6회차 뒤)**: 「작업 표시줄 맞춤을 왼쪽으로 하면 시작 창에서 배지가 모니터 왼쪽에 딱 붙어 보인다 — 시작·검색 창에서 배지를 지금보다 오른쪽으로」. 프레임(`DWMWA_EXTENDED_FRAME_BOUNDS`)과 포인터 판정이 알려 주는 왼쪽 끝은 **그림자 여백까지 포함한 값**이라, 거기에 둔 배지는 창 테두리보다 그만큼 바깥에 놓였다. 실측(3440×1440·100%, 프로브 캡처의 픽셀 값 — 테두리는 1px 의 어두운 선):
+
+  | | 프레임/판정 왼쪽 끝 | 테두리 선 x | 차이 | 종전 배지 x | 지금 |
+  |---|---|---|---|---|---|
+  | 시작 메뉴, 가운데 맞춤 | 1150 (프레임은 1291) | 1162 | 12 | 1150 | 1162 |
+  | 검색 창, 가운데 맞춤 | 983 | 995 | 12 | 983 | 995 |
+  | 시작 메뉴, 왼쪽 맞춤 | 0 (프레임 (0,502)-(858,1392), 패널도 x 0 부터) | 12 | 12 | **0 — 화면 끝에 붙음** | 12 |
+  | 검색 창, 왼쪽 맞춤 | 45 (프레임 (45,502)-(903,1440)) | 57 | 12 | 45 | 57 |
+
+  위쪽도 같다 — 프레임 위 502, 테두리 선 y 514. `Overlay.SystemInputEdgeInsetLogicalPx = 12`(논리 px, 모니터 배율을 곱한다)를 왼쪽 끝에 더해 **배지 왼쪽 끝을 테두리 선에 맞춘다**(`Overlay.SystemInputBadgeX`). 세로는 그대로 둔다(배지 아래 끝 498, 테두리 514 — 16px 위). 배지는 여전히 프레임 위쪽(y < 502)이라 창과 겹치지 않는다. 다른 배율에서는 재지 않았다 — 여백이 논리 px 로 정해진다는 가정이다(⊘). 테스트 `SystemInputPanelProbeTests` 의 「배지의 가로 위치」 7 케이스(네 실측 좌표 + 배율 3종) — 여백을 빼면 7개 실패(음성 대조). 404 통과. **실기 ⊘ 미확인**(이 빌드).
 - The "visual" frame is obtained via `Dwmapi.TryGetVisibleFrame` → `DwmGetWindowAttribute(DWMWA_EXTENDED_FRAME_BOUNDS)` to exclude the invisible resize border
 - **Full-screen DWM frame guard + cached frame reuse**: CoreWindow hosts (e.g., `StartMenuExperienceHost`) return DWM extended frame bounds covering the entire screen, not the visible panel. When the frame encloses the full work area (`Left ≤ workArea.Left && Top ≤ workArea.Top && Right ≥ workArea.Right && Bottom ≥ workArea.Bottom`), the static `_lastValidSystemInputFrame` cache is consulted — if a recent non-full-screen system input frame exists (typically from `SearchHost`, which always appears before `StartMenuExperienceHost` in the Win11 Start Menu opening sequence), that cached frame is used for positioning. Only when no cached frame is available does the code fall through to the general default position. **Invalidation (PR-26)**: `Overlay.ClearLastValidSystemInputFrame()` resets the cache; `HideOverlay` always calls it so a closed SearchHost/StartMenu rect cannot be reused on a later forced Show. SearchHost→StartMenu while still visible does not go through Hide, so the correction cache is preserved on that path.
 

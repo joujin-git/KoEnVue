@@ -1,4 +1,5 @@
 using KoEnVue.App.Detector;
+using KoEnVue.App.UI;
 using KoEnVue.Core.Native;
 using Xunit;
 
@@ -143,6 +144,33 @@ public class SystemInputPanelProbeTests
     public void 셸_패널은_클래스와_프로세스가_모두_맞아야_한다(string className, string processName, bool expected)
     {
         Assert.Equal(expected, SystemInputPanelProbe.IsShellPanel(className, processName));
+    }
+
+    // ---- 배지의 가로 위치: 창 왼쪽 끝(그림자 바깥) + 그림자 여백 = 눈에 보이는 테두리 선 ----
+
+    /// <summary>
+    /// 사용자 실기 2026-12-10 — 작업 표시줄 맞춤이 왼쪽이면 시작 메뉴 배지가 모니터 왼쪽 끝(x 0)에 딱 붙어 보였다. 프레임·판정이
+    /// 알려 주는 왼쪽 끝은 그림자 여백을 포함한 값이라서다. 실측(100%, 캡처의 픽셀 값) 네 경우 모두 테두리 선은 그 끝 + 12px:
+    /// 시작(가운데) 1150→1162, 검색(가운데) 983→995, 시작(왼쪽) 0→12, 검색(왼쪽) 45→57.
+    /// </summary>
+    [Theory]
+    [InlineData(1150, 1162)]   // 시작 메뉴, 가운데 맞춤
+    [InlineData(983, 995)]     // 검색 창, 가운데 맞춤
+    [InlineData(0, 12)]        // 시작 메뉴, 왼쪽 맞춤 — 종전엔 화면 끝에 붙었다
+    [InlineData(45, 57)]       // 검색 창, 왼쪽 맞춤
+    public void 배지_왼쪽_끝은_눈에_보이는_테두리_선에_맞는다(int panelLeft, int visibleBorderX)
+    {
+        Assert.Equal(visibleBorderX, Overlay.SystemInputBadgeX(panelLeft, 1.0));
+    }
+
+    [Theory]
+    [InlineData(1.25, 15)]
+    [InlineData(1.5, 18)]
+    [InlineData(2.0, 24)]
+    public void 그림자_여백은_모니터_배율을_따른다(double dpiScale, int expectedInset)
+    {
+        // 다른 배율에서는 재지 않았다 — 여백이 논리 px 로 정해진다는 가정을 적어 둔 것이다.
+        Assert.Equal(1000 + expectedInset, Overlay.SystemInputBadgeX(1000, dpiScale));
     }
 
     // ---- 감지 루프의 「기준점이 바뀌었는가」 판정 ----
