@@ -202,44 +202,93 @@ public class OverlaySuppressProbeTests
 
     private const string WinUiPopupClass = "Microsoft.UI.Content.PopupWindowSiteBridge";
 
+    private const string ShellXamlHostClass = "XamlExplorerHostIslandWindow_WASDK";
+
+    private static OverlaySuppressTarget Target(bool cursorHalo) =>
+        cursorHalo ? OverlaySuppressTarget.CursorHalo : OverlaySuppressTarget.Badge;
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void Win11ContextMenu_RootMisses_OwnerCatches(bool cursorHalo)
     {
-        var target = cursorHalo ? OverlaySuppressTarget.CursorHalo : OverlaySuppressTarget.Badge;
+        var target = Target(cursorHalo);
         // 루트 클래스·프로세스만 보던 판정은 이 메뉴를 놓쳤다 — 메뉴 위에서 커서 헤일로가 숨지 않았다(사용자 실기 2026-12-10).
         Assert.False(OverlaySuppressProbe.MatchesSuppressRoot(WinUiPopupClass, "explorer", DefaultCfg(), target));
-        // 소유자가 셸 XAML 호스트라 숨김 표면이다.
-        Assert.True(OverlaySuppressProbe.MatchesSuppressOwnerClass(
-            "XamlExplorerHostIslandWindow_WASDK", DefaultCfg(), target));
+        // 소유자가 같은 프로세스의 셸 XAML 호스트라 숨김 표면이다.
+        Assert.True(OverlaySuppressProbe.MatchesSuppressOwner(ShellXamlHostClass, "explorer", "explorer", DefaultCfg(), target));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Owner_DifferentProcess_NotSuppressed(bool cursorHalo)
+    {
+        // FG 축 조건 4-b 와 같은 규칙 — 다른 앱 창이 셸 창을 소유자로 둔 경우(공용 파일 대화상자 등)는 숨기지 않는다.
+        Assert.False(OverlaySuppressProbe.MatchesSuppressOwner(ShellXamlHostClass, "explorer", "notepad", DefaultCfg(), Target(cursorHalo)));
+        Assert.False(OverlaySuppressProbe.MatchesSuppressOwner(ShellXamlHostClass, "", "", DefaultCfg(), Target(cursorHalo)));
     }
 
     [Theory]
     [InlineData("WinUIDesktopWin32WindowClass")]   // 다른 WinUI 앱의 팝업 — 소유자는 그 앱 창
     [InlineData("Notepad")]
     [InlineData("")]
-    public void OwnerClass_AppOwner_NotSuppressed(string ownerClass)
+    public void Owner_AppOwner_NotSuppressed(string ownerClass)
     {
-        Assert.False(OverlaySuppressProbe.MatchesSuppressOwnerClass(ownerClass, DefaultCfg(), OverlaySuppressTarget.Badge));
-        Assert.False(OverlaySuppressProbe.MatchesSuppressOwnerClass(ownerClass, DefaultCfg(), OverlaySuppressTarget.CursorHalo));
+        Assert.False(OverlaySuppressProbe.MatchesSuppressOwner(ownerClass, "app", "app", DefaultCfg(), OverlaySuppressTarget.Badge));
+        Assert.False(OverlaySuppressProbe.MatchesSuppressOwner(ownerClass, "app", "app", DefaultCfg(), OverlaySuppressTarget.CursorHalo));
     }
 
     [Theory]
     [InlineData("Progman")]
     [InlineData("WorkerW")]
-    public void OwnerClass_DesktopOwnedDialog_NotSuppressed(string ownerClass)
+    public void Owner_DesktopOwnedDialog_NotSuppressed(string ownerClass)
     {
         // 바탕화면이 소유한 탐색기 대화상자(실측: 루트 #32770, 소유자 Progman) 위에서는 숨기지 않는다 — 바탕화면 예외가 소유자에도 적용.
-        Assert.False(OverlaySuppressProbe.MatchesSuppressOwnerClass(ownerClass, DefaultCfg(), OverlaySuppressTarget.Badge));
-        Assert.False(OverlaySuppressProbe.MatchesSuppressOwnerClass(ownerClass, DefaultCfg(), OverlaySuppressTarget.CursorHalo));
+        Assert.False(OverlaySuppressProbe.MatchesSuppressOwner(ownerClass, "explorer", "explorer", DefaultCfg(), OverlaySuppressTarget.Badge));
+        Assert.False(OverlaySuppressProbe.MatchesSuppressOwner(ownerClass, "explorer", "explorer", DefaultCfg(), OverlaySuppressTarget.CursorHalo));
     }
 
     [Fact]
-    public void OwnerClass_TaskbarOwnedPopup_HidesCursorOnly()
+    public void Owner_TaskbarOwnedPopup_HidesCursorOnly()
     {
         // 작업 표시줄 자체와 같은 규칙 — 배지는 예외, 커서 헤일로는 숨김.
-        Assert.False(OverlaySuppressProbe.MatchesSuppressOwnerClass("Shell_TrayWnd", DefaultCfg(), OverlaySuppressTarget.Badge));
-        Assert.True(OverlaySuppressProbe.MatchesSuppressOwnerClass("Shell_TrayWnd", DefaultCfg(), OverlaySuppressTarget.CursorHalo));
+        Assert.False(OverlaySuppressProbe.MatchesSuppressOwner("Shell_TrayWnd", "explorer", "explorer", DefaultCfg(), OverlaySuppressTarget.Badge));
+        Assert.True(OverlaySuppressProbe.MatchesSuppressOwner("Shell_TrayWnd", "explorer", "explorer", DefaultCfg(), OverlaySuppressTarget.CursorHalo));
+    }
+
+    /// <summary>
+    /// 실제 창으로 진입점(<see cref="OverlaySuppressProbe.IsSuppressRootOrOwner"/>)을 고정한다 — 배지·헤일로가 모두 이 함수를 쓴다.
+    /// 소유자 클래스(<c>Static</c>)를 사용자 숨김 목록에 넣고, 그 창이 소유한 팝업(<c>Button</c>)을 루트로 판정한다. 같은 테스트 프로세스라
+    /// 같은 프로세스 조건도 실제 조회로 지난다. 수정 전 진입점(루트 판정만)은 소유된 팝업을 놓쳤다.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IsSuppressRootOrOwner_LiveOwnedPopup(bool cursorHalo)
+    {
+        var cfg = new AppConfig() with { SystemHideClassesUser = ["Static"] };
+        IntPtr owner = User32.CreateWindowExW(0, "STATIC", "", Win32Constants.WS_POPUP, 0, 0, 0, 0,
+            IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        IntPtr owned = User32.CreateWindowExW(0, "BUTTON", "", Win32Constants.WS_POPUP, 0, 0, 0, 0,
+            owner, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        IntPtr unowned = User32.CreateWindowExW(0, "BUTTON", "", Win32Constants.WS_POPUP, 0, 0, 0, 0,
+            IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        try
+        {
+            Assert.NotEqual(IntPtr.Zero, owner);
+            Assert.NotEqual(IntPtr.Zero, owned);
+            Assert.NotEqual(IntPtr.Zero, unowned);
+
+            Assert.True(OverlaySuppressProbe.IsSuppressRootOrOwner(owned, cfg, Target(cursorHalo)));
+            Assert.False(OverlaySuppressProbe.IsSuppressRootOrOwner(unowned, cfg, Target(cursorHalo)));
+            Assert.False(OverlaySuppressProbe.IsSuppressRootOrOwner(owned, DefaultCfg(), Target(cursorHalo)));   // 소유자가 목록 밖
+        }
+        finally
+        {
+            User32.DestroyWindow(unowned);
+            User32.DestroyWindow(owned);
+            User32.DestroyWindow(owner);
+        }
     }
 }

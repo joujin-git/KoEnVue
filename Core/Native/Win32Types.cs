@@ -451,8 +451,6 @@ internal static class Win32Constants
     // --- GetAncestor gaFlags ---
     // GA_ROOT — 자식 윈도우에서 최상위 루트로 상승 (작업 표시줄 자식 버튼 → Shell_TrayWnd).
     public const uint GA_ROOT = 2;
-    // GA_ROOTOWNER — 루트에서 소유자(owner) 사슬까지 상승 (Win11 새 컨텍스트 메뉴 팝업 → XamlExplorerHostIslandWindow_WASDK).
-    public const uint GA_ROOTOWNER = 3;
 
     // --- 입력 ---
     public const int VK_SHIFT            = 0x10;

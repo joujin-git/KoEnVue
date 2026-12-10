@@ -15,6 +15,12 @@ namespace KoEnVue.App.Detector;
 /// </summary>
 internal static class SystemFilter
 {
+    /// <summary>
+    /// 소유자(owner) 사슬을 따라 올라가는 최대 단계 — 조건 4-b 와 포인터 축의 소유자 판정
+    /// (<see cref="OverlaySuppressProbe.IsSuppressRootOrOwner"/>)이 공유한다. 무한 루프 방지용 상한.
+    /// </summary>
+    internal const int OwnerChainMaxDepth = 5;
+
     private static readonly Guid CLSID_VirtualDesktopManager =
         new("aa509086-5ca9-4c25-8f95-589d3c07b48a");
 
@@ -103,7 +109,7 @@ internal static class SystemFilter
         //      프로세스가 다르므로(explorer ≠ Notepad) 제외된다.
         //      무한 루프 방지를 위해 최대 5단계까지만 탐색.
         IntPtr hwndOwner = User32.GetWindow(hwnd, Win32Constants.GW_OWNER);
-        for (int depth = 0; hwndOwner != IntPtr.Zero && depth < 5; depth++)
+        for (int depth = 0; hwndOwner != IntPtr.Zero && depth < OwnerChainMaxDepth; depth++)
         {
             string ownerClass = WindowProcessInfo.GetClassName(hwndOwner);
             if (MatchesAny(ownerClass, config.SystemHideClasses, config.SystemHideClassesUser))

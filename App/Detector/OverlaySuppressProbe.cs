@@ -60,8 +60,12 @@ internal static class OverlaySuppressProbe
             processName, config.SystemHideProcesses, config.SystemHideProcessesUser);
     }
 
-    /// <summary>루트 hwnd 에 대해 클래스·프로세스 조회 후 <see cref="MatchesSuppressRoot"/>.</summary>
-    internal static bool IsSuppressRoot(IntPtr root, AppConfig config, OverlaySuppressTarget target)
+    /// <summary>
+    /// 루트 hwnd 에 대해 클래스·프로세스 조회 후 <see cref="MatchesSuppressRoot"/>. <b>private</b> 이다 — 바깥 호출자는 소유자
+    /// 사슬까지 보는 <see cref="IsSuppressRootOrOwner"/> 만 쓴다. 커서 헤일로가 이 함수를 직접 불러 소유자 판정을 건너뛴 채
+    /// Win11 새 컨텍스트 메뉴 위에 남았다(사용자 실기 2026-12-10) — 접근 수준으로 그 우회를 막는다.
+    /// </summary>
+    private static bool IsSuppressRoot(IntPtr root, AppConfig config, OverlaySuppressTarget target)
     {
         if (root == IntPtr.Zero) return false;
 
@@ -75,25 +79,55 @@ internal static class OverlaySuppressProbe
     }
 
     /// <summary>
-    /// 루트의 <b>소유자</b> 클래스로 suppress 인지 — 루트 자체가 suppress 가 아닐 때의 두 번째 판정 (2026-12-10).
-    /// <para>
-    /// Win11 새 컨텍스트 메뉴(바탕화면·탐색기)는 WinUI 팝업 창(<c>Microsoft.UI.Content.PopupWindowSiteBridge</c>)에 그려지고,
-    /// 그 팝업의 소유자가 이미 숨김 목록에 있는 <c>XamlExplorerHostIslandWindow_WASDK</c> 다(실측). 루트 클래스만 보던 동안 이 메뉴
-    /// 위에서 커서 헤일로가 숨지 않았다 — 배지는 포그라운드가 그 소유자로 넘어가 FG 축으로 숨었다. 팝업 클래스를 목록에 넣지 않고
-    /// 소유자로 판정하므로 다른 WinUI 앱의 팝업(소유자 = 그 앱 창)은 영향이 없고, 셸 표면이 띄운 팝업만 그 표면과 같이 숨는다.
-    /// </para>
-    /// <para>
-    /// 클래스 규칙(<see cref="MatchesSuppressClass"/>)을 그대로 쓰므로 바탕화면·작업 표시줄(배지) 예외도 그대로다 — 바탕화면이 소유한
-    /// 탐색기 대화상자 위에서는 숨지 않는다. 프로세스 규칙은 보지 않는다 — 소유 창은 보통 같은 프로세스라 루트 판정이 이미 본다.
-    /// </para>
+    /// 루트의 <b>소유자</b> 창 하나가 suppress 표면인지 — 클래스 규칙(<see cref="MatchesSuppressClass"/>)에 맞고 <b>루트와 같은
+    /// 프로세스</b>일 때 (2026-12-10). 같은 프로세스 조건은 FG 축의 소유자 규칙(<see cref="SystemFilter"/> 조건 4-b)과 같다 — 다른
+    /// 앱 창이 셸 창을 소유자로 둔 경우(공용 파일 대화상자 등)는 숨기지 않는다.
     /// </summary>
-    internal static bool MatchesSuppressOwnerClass(string ownerClassName, AppConfig config, OverlaySuppressTarget target)
-        => MatchesSuppressClass(ownerClassName, config, target);
+    internal static bool MatchesSuppressOwner(
+        string ownerClassName, string ownerProcessName, string rootProcessName,
+        AppConfig config, OverlaySuppressTarget target)
+        => MatchesSuppressClass(ownerClassName, config, target)
+           && !string.IsNullOrEmpty(ownerProcessName)
+           && string.Equals(ownerProcessName, rootProcessName, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// 커서 좌표 → <see cref="User32.WindowFromPoint"/> → <c>GA_ROOT</c> → suppress 여부. 루트가 아니면 <c>GA_ROOTOWNER</c>
-    /// 의 클래스로 한 번 더 판정한다(<see cref="MatchesSuppressOwnerClass"/>) — 소유자가 없는 일반 최상위 창은 루트와 같아 추가
-    /// 조회가 없다. WS_EX_TRANSPARENT 커서 헤일로는 통과되어 자기 감지 없음.
+    /// 루트 창, 이어 그 소유자 사슬(<c>GW_OWNER</c>, 최대 <see cref="SystemFilter.OwnerChainMaxDepth"/>)로 suppress 판정 — 포인터 축의
+    /// 단일 진입점. 감지 틱·Forced Show(<see cref="IsOverSuppressSurface"/>)와 커서 헤일로(루트 캐시를 둔 <c>CursorOverlay.IsOverShellUi</c>)가
+    /// 공유한다 (P4).
+    /// <para>
+    /// <b>소유자를 보는 이유 (2026-12-10)</b>: Win11 새 컨텍스트 메뉴(바탕화면)는 WinUI 팝업 창
+    /// (<c>Microsoft.UI.Content.PopupWindowSiteBridge</c>, explorer)에 그려지고, 그 소유자가 이미 숨김 목록에 있는
+    /// <c>XamlExplorerHostIslandWindow_WASDK</c> 다(실측). 루트만 보던 동안 이 메뉴 위에서 커서 헤일로가 숨지 않았다 — 배지는
+    /// 포그라운드가 그 소유자로 넘어가 FG 축으로 숨었다. 팝업 클래스를 목록에 넣지 않고 소유자로 판정하므로 다른 WinUI 앱의 팝업
+    /// (소유자 = 그 앱 창)은 영향이 없고, 셸 표면이 띄운 팝업만 그 표면과 같이 숨는다. 클래스 규칙의 바탕화면·작업 표시줄(배지) 예외도
+    /// 그대로라 바탕화면이 소유한 탐색기 대화상자 위에서는 숨지 않는다.
+    /// </para>
+    /// <para>
+    /// 소유자가 없는 일반 최상위 창은 <c>GetWindow</c> 한 번으로 끝나고, 프로세스 조회는 소유자 클래스가 맞을 때만 한다.
+    /// </para>
+    /// </summary>
+    internal static bool IsSuppressRootOrOwner(IntPtr root, AppConfig config, OverlaySuppressTarget target)
+    {
+        if (root == IntPtr.Zero) return false;
+        if (IsSuppressRoot(root, config, target)) return true;
+
+        string? rootProcess = null;
+        IntPtr owner = User32.GetWindow(root, Win32Constants.GW_OWNER);
+        for (int depth = 0; owner != IntPtr.Zero && depth < SystemFilter.OwnerChainMaxDepth; depth++)
+        {
+            string ownerClass = WindowProcessInfo.GetClassName(owner);
+            if (MatchesSuppressClass(ownerClass, config, target)
+                && MatchesSuppressOwner(ownerClass, WindowProcessInfo.GetProcessName(owner),
+                    rootProcess ??= WindowProcessInfo.GetProcessName(root), config, target))
+                return true;
+            owner = User32.GetWindow(owner, Win32Constants.GW_OWNER);
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// 커서 좌표 → <see cref="User32.WindowFromPoint"/> → <c>GA_ROOT</c> → <see cref="IsSuppressRootOrOwner"/>.
+    /// WS_EX_TRANSPARENT 커서 헤일로는 통과되어 자기 감지 없음.
     /// </summary>
     internal static bool IsOverSuppressSurface(
         POINT cursor, AppConfig config, OverlaySuppressTarget target)
@@ -104,12 +138,7 @@ internal static class OverlaySuppressProbe
         IntPtr root = User32.GetAncestor(hwnd, Win32Constants.GA_ROOT);
         if (root == IntPtr.Zero) root = hwnd;
 
-        if (IsSuppressRoot(root, config, target))
-            return true;
-
-        IntPtr rootOwner = User32.GetAncestor(hwnd, Win32Constants.GA_ROOTOWNER);
-        return rootOwner != IntPtr.Zero && rootOwner != root
-            && MatchesSuppressOwnerClass(WindowProcessInfo.GetClassName(rootOwner), config, target);
+        return IsSuppressRootOrOwner(root, config, target);
     }
 
     /// <summary>현재 커서 위치 기준. 메인 감지 틱·Forced Show 게이트용.</summary>
