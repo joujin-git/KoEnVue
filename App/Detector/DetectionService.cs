@@ -389,7 +389,8 @@ internal static class DetectionService
         AppConfig cfg, out AppConfig appConfig)
     {
         // PR-32 Pointer 축 — FG 히스테리시스와 독립. #32768 등 FG 미변경 메뉴는 즉시 HIDE.
-        // Start/Search 와 바탕화면·작업 표시줄 위는 배지 표시 유지(Badge). 커서 헤일로만 숨김.
+        // Start/Search 와 바탕화면·작업 표시줄 위는 배지 표시 유지(Badge). 커서 헤일로는 Start/Search·작업 표시줄
+        // 위에서만 숨김 — 바탕화면 위는 둘 다 표시.
         if (OverlaySuppressProbe.IsPointerOverSuppressSurface(cfg, OverlaySuppressTarget.Badge))
         {
             if (host.IsIndicatorVisible())

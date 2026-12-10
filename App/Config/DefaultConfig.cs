@@ -159,24 +159,39 @@ internal static partial class DefaultConfig
 
     // === 바탕화면·작업 표시줄 표면 ===
 
+    // 바탕화면·작업 표시줄 루트 클래스는 DefaultSystemHideClasses 의 일부이면서(FG 축 — 클릭해
+    // 포커스가 넘어가면 배지를 숨김), 포인터 축에서는 대상별 숨김 예외로 쓰는 표면이다. 두 용도가 같은 이름을
+    // 공유하도록 여기서 한 번만 정의한다. 감지 틱마다 조회하는 판정 테이블이라 호출마다 새 배열을 만드는
+    // property 대신 private 필드로 두고, 밖에는 판정 함수만 노출한다.
+
     /// <summary>
-    /// 바탕화면(Progman/WorkerW)·작업 표시줄(주/보조 모니터) 루트 클래스. <see cref="DefaultSystemHideClasses"/>
-    /// 의 일부이면서, 포인터 축에서 한/영 배지만 숨김 예외로 두는 표면이다 — 포인터가 지나가기만 해서는
-    /// 배지가 사라지지 않고, 클릭해 포커스가 넘어가면 FG 축이 숨긴다. 커서 헤일로는 포인터 축에서도 숨김.
-    /// 두 용도가 같은 이름을 공유하도록 여기서 한 번만 정의한다. 감지 틱마다 조회하는 판정 테이블이라
-    /// 호출마다 새 배열을 만드는 property 대신 private 필드로 두고, 밖에는 판정 함수만 노출한다.
+    /// 바탕화면 루트 클래스. 포인터 축에서 한/영 배지·커서 헤일로 <b>모두</b> 숨기지 않는다 — 바탕화면은
+    /// 맨 아래 창이라 topmost 오버레이가 가려지지 않는다 (2026-12-10 사용자 결정: 바탕화면에서도 헤일로 표시).
     /// </summary>
-    private static readonly string[] DesktopTaskbarClasses =
+    private static readonly string[] DesktopClasses =
     [
         "Progman",
         "WorkerW",
+    ];
+
+    /// <summary>
+    /// 작업 표시줄(주/보조 모니터) 루트 클래스. 포인터 축에서 한/영 배지만 숨기지 않는다. 커서 헤일로는
+    /// 작업 표시줄이 활성화될 때마다 topmost 맨 위로 올라와 헤일로를 덮으므로 그 위에서 숨긴다 — 이 숨김은
+    /// 고정 예외가 아니라 <see cref="DefaultSystemHideClasses"/>(<c>system_hide_classes</c>) 목록을 따른다.
+    /// </summary>
+    private static readonly string[] TaskbarClasses =
+    [
         "Shell_TrayWnd",
         "Shell_SecondaryTrayWnd",
     ];
 
-    /// <summary>바탕화면·작업 표시줄 루트 클래스 여부 (대소문자 무관).</summary>
-    public static bool IsDesktopTaskbarClass(string className) =>
-        ContainsIgnoreCase(DesktopTaskbarClasses, className);
+    /// <summary>바탕화면 루트 클래스 여부 (대소문자 무관).</summary>
+    public static bool IsDesktopClass(string className) =>
+        ContainsIgnoreCase(DesktopClasses, className);
+
+    /// <summary>작업 표시줄 루트 클래스 여부 (대소문자 무관).</summary>
+    public static bool IsTaskbarClass(string className) =>
+        ContainsIgnoreCase(TaskbarClasses, className);
 
     // === 화면 보호기 ===
 
@@ -305,10 +320,11 @@ internal static partial class DefaultConfig
         || ContainsIgnoreCase(DefaultSystemHideClasses, name);
 
     // 시스템 숨김 클래스/프로세스 (메인 SystemFilter FG 축 + OverlaySuppressProbe WFP 축 공용 기본 목록).
-    // 단 WFP 축에서 한/영 배지는 앞의 바탕화면·작업 표시줄 4종을 매칭하지 않는다(IsDesktopTaskbarClass).
-    // #32768(PopupMenuClass) 은 FG 목록에 넣지 않고 프로브 전용(PR-32) — FG 미변경 메뉴는 WFP 축.
+    // 단 WFP 축에서 앞의 바탕화면 2종(IsDesktopClass)은 배지·헤일로 모두, 작업 표시줄 2종(IsTaskbarClass)은
+    // 한/영 배지만 매칭하지 않는다. #32768(PopupMenuClass) 은 FG 목록에 넣지 않고 프로브 전용(PR-32) — FG
+    // 미변경 메뉴는 WFP 축.
     public static string[] DefaultSystemHideClasses =>
-        [.. DesktopTaskbarClasses, "XamlExplorerHostIslandWindow_WASDK", "TopLevelWindowForOverflowXamlIsland", "ControlCenterWindow"];
+        [.. DesktopClasses, .. TaskbarClasses, "XamlExplorerHostIslandWindow_WASDK", "TopLevelWindowForOverflowXamlIsland", "ControlCenterWindow"];
     public static string[] DefaultSystemHideProcesses => ["ShellExperienceHost"];
 
     // === Validate clamp / SettingsDialog field range — Min/Max 단일 진실원 (D7) ===

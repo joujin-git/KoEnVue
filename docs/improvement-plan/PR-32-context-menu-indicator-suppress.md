@@ -6,6 +6,8 @@
 >
 > 후속 (2026-11-04): 화면 보호기 프로세스(`*.scr`, `DefaultConfig.IsScreenSaverProcess`) 위는 배지·헤일로 공통 숨김 — 헤일로가 주기 재-topmost 로 화면 보호기 위에 보이던 문제. 클래스명 현지화로 프로세스 판정. 상세는 위 implementation-notes 절.
 >
+> 후속 (2026-12-10): 바탕화면(`Progman`/`WorkerW`) 위에서는 커서 헤일로도 숨기지 않음 — 바탕화면은 맨 아래 창이라 topmost 헤일로가 가려지지 않는다(사용자 결정). 판정 함수를 `DefaultConfig.IsDesktopClass`(두 대상 공통 예외)·`IsTaskbarClass`(배지만 예외)로 분리. 위 2026-09-17 후속의 「커서 헤일로는 유지」는 이제 작업 표시줄에만 해당.
+>
 > 선행: PR-26 (강제 Show + 레벨 HIDE) · 세션 2026-07-24 (우클릭 dismiss 보류, `#32768` 축 권고)
 
 ## 동기

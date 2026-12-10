@@ -26,10 +26,20 @@ public class OverlaySuppressProbeTests
     [Theory]
     [InlineData("Progman")]
     [InlineData("WorkerW")]
+    [InlineData("progman")]
+    public void MatchesSuppressRoot_Desktop_HidesNeither(string className)
+    {
+        // 바탕화면은 맨 아래 창이라 topmost 헤일로가 가려지지 않는다 — 배지·헤일로 모두 표시 (2026-12-10).
+        foreach (OverlaySuppressTarget target in Enum.GetValues<OverlaySuppressTarget>())
+            Assert.False(OverlaySuppressProbe.MatchesSuppressRoot(
+                className, "explorer", DefaultCfg(), target));
+    }
+
+    [Theory]
     [InlineData("Shell_TrayWnd")]
     [InlineData("Shell_SecondaryTrayWnd")]
     [InlineData("shell_traywnd")]
-    public void MatchesSuppressRoot_DesktopTaskbar_HidesCursorOnly(string className)
+    public void MatchesSuppressRoot_Taskbar_HidesCursorOnly(string className)
     {
         Assert.False(OverlaySuppressProbe.MatchesSuppressRoot(
             className, "explorer", DefaultCfg(), OverlaySuppressTarget.Badge));
@@ -72,7 +82,7 @@ public class OverlaySuppressProbeTests
     }
 
     [Fact]
-    public void MatchesSuppressRoot_DesktopTaskbar_BadgeStillHonorsUserProcessRule()
+    public void MatchesSuppressRoot_Taskbar_BadgeStillHonorsUserProcessRule()
     {
         // 배지 예외가 클래스 매칭만 건너뛰는지(프로세스 규칙 우선순위) 박제용 입력일 뿐이다.
         // 실제로 explorer 를 넣으면 FG 축에서 파일 탐색기 창 전체의 배지도 숨으므로
@@ -83,7 +93,7 @@ public class OverlaySuppressProbeTests
     }
 
     [Fact]
-    public void MatchesSuppressRoot_DesktopTaskbar_UserClassListCannotOverrideBadgeExemption()
+    public void MatchesSuppressRoot_Taskbar_UserClassListCannotOverrideBadgeExemption()
     {
         // 예외는 고정 정책 — system_hide_classes_user 에 넣어도 배지 포인터 축은 숨기지 않는다.
         var cfg = new AppConfig() with { SystemHideClassesUser = ["Shell_TrayWnd"] };
@@ -92,12 +102,33 @@ public class OverlaySuppressProbeTests
     }
 
     [Fact]
-    public void MatchesSuppressRoot_DesktopTaskbar_CursorHaloFollowsConfig()
+    public void MatchesSuppressRoot_Taskbar_CursorHaloFollowsConfig()
     {
-        // 커서 헤일로는 하드코딩이 아니라 system_hide_classes 를 따른다.
+        // 작업 표시줄 위 커서 헤일로는 하드코딩이 아니라 system_hide_classes 를 따른다.
         var cfg = new AppConfig() with { SystemHideClasses = [] };
         Assert.False(OverlaySuppressProbe.MatchesSuppressRoot(
             "Shell_TrayWnd", "explorer", cfg, OverlaySuppressTarget.CursorHalo));
+    }
+
+    [Fact]
+    public void MatchesSuppressRoot_Desktop_UserClassListCannotOverrideExemption()
+    {
+        // 바탕화면 예외는 두 대상 모두 고정 정책 — system_hide_classes_user 에 넣어도 포인터 축은 숨기지 않는다.
+        var cfg = new AppConfig() with { SystemHideClassesUser = ["Progman", "WorkerW"] };
+        foreach (OverlaySuppressTarget target in Enum.GetValues<OverlaySuppressTarget>())
+        {
+            Assert.False(OverlaySuppressProbe.MatchesSuppressRoot("Progman", "explorer", cfg, target));
+            Assert.False(OverlaySuppressProbe.MatchesSuppressRoot("WorkerW", "explorer", cfg, target));
+        }
+    }
+
+    [Fact]
+    public void MatchesSuppressRoot_Desktop_StillHonorsUserProcessRule()
+    {
+        // 예외는 클래스 매칭만 건너뛴다 — 프로세스 규칙(system_hide_processes_user)은 바탕화면 위에서도 두 대상 모두 적용.
+        var cfg = new AppConfig() with { SystemHideProcessesUser = ["explorer"] };
+        foreach (OverlaySuppressTarget target in Enum.GetValues<OverlaySuppressTarget>())
+            Assert.True(OverlaySuppressProbe.MatchesSuppressRoot("Progman", "explorer", cfg, target));
     }
 
     [Fact]
@@ -112,16 +143,17 @@ public class OverlaySuppressProbeTests
     }
 
     [Theory]
-    [InlineData("Progman", true)]
-    [InlineData("WorkerW", true)]
-    [InlineData("Shell_TrayWnd", true)]
-    [InlineData("SHELL_SECONDARYTRAYWND", true)]
-    [InlineData("ControlCenterWindow", false)]
-    [InlineData("TopLevelWindowForOverflowXamlIsland", false)]
-    [InlineData("", false)]
-    public void IsDesktopTaskbarClass(string className, bool expected)
+    [InlineData("Progman", true, false)]
+    [InlineData("WORKERW", true, false)]
+    [InlineData("Shell_TrayWnd", false, true)]
+    [InlineData("SHELL_SECONDARYTRAYWND", false, true)]
+    [InlineData("ControlCenterWindow", false, false)]
+    [InlineData("TopLevelWindowForOverflowXamlIsland", false, false)]
+    [InlineData("", false, false)]
+    public void IsDesktopClass_IsTaskbarClass(string className, bool desktop, bool taskbar)
     {
-        Assert.Equal(expected, DefaultConfig.IsDesktopTaskbarClass(className));
+        Assert.Equal(desktop, DefaultConfig.IsDesktopClass(className));
+        Assert.Equal(taskbar, DefaultConfig.IsTaskbarClass(className));
     }
 
     [Fact]

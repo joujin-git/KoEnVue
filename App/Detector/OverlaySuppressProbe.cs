@@ -12,11 +12,16 @@ internal enum OverlaySuppressTarget
 {
     /// <summary>
     /// 한/영 배지. 메뉴(<c>#32768</c>)·셸 팝업·<c>SystemHideProcesses</c> 위에서는 숨기지만,
-    /// Start/Search(메인 표시 정책)와 바탕화면·작업 표시줄(<see cref="DefaultConfig.IsDesktopTaskbarClass"/>)
-    /// 위에서는 표시 — 포인터가 지나가기만 해서 배지가 사라지지 않게 한다.
+    /// Start/Search(메인 표시 정책)와 바탕화면(<see cref="DefaultConfig.IsDesktopClass"/>)·작업 표시줄
+    /// (<see cref="DefaultConfig.IsTaskbarClass"/>) 위에서는 표시 — 포인터가 지나가기만 해서 배지가 사라지지 않게 한다.
     /// </summary>
     Badge,
-    /// <summary>커서 헤일로. 모든 suppress 표면 + Start/Search 위에서 숨김. 화면 보호기(<c>*.scr</c>) 위는 두 대상 공통 숨김.</summary>
+    /// <summary>
+    /// 커서 헤일로. 바탕화면을 뺀 모든 suppress 표면(작업 표시줄 포함) + Start/Search 위에서 숨김 — 셸 표면은
+    /// topmost 헤일로를 덮는다(작업 표시줄은 활성화될 때마다 topmost 맨 위로, 시작/검색은 그 위 immersive 밴드).
+    /// 바탕화면은 맨 아래 창이라 가려지지 않아 표시(2026-12-10).
+    /// 화면 보호기(<c>*.scr</c>) 위는 두 대상 공통 숨김.
+    /// </summary>
     CursorHalo,
 }
 
@@ -103,10 +108,13 @@ internal static class OverlaySuppressProbe
         if (className.Equals(Win32Constants.PopupMenuClass, StringComparison.OrdinalIgnoreCase))
             return true;
 
-        // 배지는 바탕화면·작업 표시줄 위에서 숨기지 않는다. 클래스 매칭만 건너뛰므로 사용자가
-        // system_hide_processes_user 에 넣은 프로세스 규칙은 그대로 적용되고, FG 축(SystemFilter)도
-        // 불변이라 그 표면을 클릭해 포커스가 넘어가면 기존대로 숨는다.
-        if (target == OverlaySuppressTarget.Badge && DefaultConfig.IsDesktopTaskbarClass(className))
+        // 바탕화면 위에서는 배지·헤일로 모두, 작업 표시줄 위에서는 배지만 숨기지 않는다. 클래스 매칭만
+        // 건너뛰므로 사용자가 system_hide_processes_user 에 넣은 프로세스 규칙은 그대로 적용되고, FG 축
+        // (SystemFilter)도 불변이라 그 표면을 클릭해 포커스가 넘어가면 배지는 기존대로 숨는다. 고정 정책이라
+        // system_hide_classes(_user) 에 넣어도 이 예외는 바뀌지 않는다.
+        if (DefaultConfig.IsDesktopClass(className))
+            return false;
+        if (target == OverlaySuppressTarget.Badge && DefaultConfig.IsTaskbarClass(className))
             return false;
 
         return SystemFilter.MatchesAny(className, config.SystemHideClasses, config.SystemHideClassesUser);
