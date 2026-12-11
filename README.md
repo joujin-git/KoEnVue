@@ -137,9 +137,22 @@ exe 폴더 또는 `%LOCALAPPDATA%\KoEnVue\` 의 `koenvue_config.json` 을 직접
 
 ## 라이선스
 
-[GNU General Public License v3.0](LICENSE) (GPL-3.0-only) — 누구나 자유롭게 사용·수정·재배포할 수 있습니다. 단, 수정한 버전이나 이 코드를 포함한 프로그램을 배포할 때는 **소스 코드도 같은 GPL-3.0 으로 함께 공개**해야 합니다. 무보증(As-Is).
+[GNU General Public License v3.0](LICENSE) 또는 그 이후 버전 (GPL-3.0-or-later) — 누구나 자유롭게 사용·수정·재배포할 수 있습니다. 단, 수정한 버전이나 이 코드를 포함한 프로그램을 배포할 때는 **소스 코드도 같은 GPL 로 함께 공개**해야 합니다. 「그 이후 버전」은 Free Software Foundation 이 앞으로 GPL 새 버전을 내면 받는 사람이 GPL-3.0 과 새 버전 중 하나를 골라 따를 수 있다는 뜻입니다. 무보증(As-Is).
 
+```
+KoEnVue
 Copyright (C) 2026 joujin-git
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+```
 
 v1.0.6.0 까지의 릴리즈와 라이선스를 바꾸기 전의 코드는 MIT License 로 배포되었으며, 그 버전들은 계속 MIT 조건으로 쓸 수 있습니다. GPL-3.0 은 그 이후의 코드와 다음 릴리즈부터 적용됩니다.
 
