@@ -4,6 +4,8 @@ Enforcement rules, code style policies, and .NET 10 / NativeAOT compatibility no
 
 Related: [architecture.md](architecture.md) (structural rules), [implementation-notes.md](implementation-notes.md) (non-obvious implementation choices).
 
+> **모든 invariant grep 명령에 `--untracked` 옵션을 붙인다** (2026-12-11). 리뷰는 보통 커밋 전에 도는데, 이 옵션이 없으면 git 의 grep 은 아직 커밋하지 않은 새 파일을 건너뛰어 그 안의 위반을 놓친다. `--untracked` 는 `.gitignore` 를 지키므로 `bin/`·`obj/` 는 여전히 제외된다. 커밋된 트리에서는 결과가 같다. Tessel 하네스 이식 중 발견 — 새 grep 을 추가할 때도 이 옵션을 붙인다.
+
 ---
 
 ## Hard constraints (P1–P6)
@@ -52,10 +54,10 @@ Before adding a new helper: **grep Core/ first**.
 - 새 `Settings.Validate` clamp 범위: `Math.Clamp(value, DefaultConfig.MinX, DefaultConfig.MaxX)` — 0/100 등 리터럴 인자 금지.
 - 새 다이얼로그 입력 필드: `Int("...", DefaultConfig.MinX, DefaultConfig.MaxX, getter, setter)` — 다이얼로그 hand-sync 금지.
 - 4-색 preset 추가 시 [App/Config/ThemePresets.cs](../App/Config/ThemePresets.cs) 의 `ThemeColors` record + `_presets` Dictionary 항목 추가 — `Theme.X => backed with { HangulBg=..., ..., NonKoreanFg=... }` 의 6-필드 반복 금지.
-- `AppConfig.cs` 의 모든 numeric init 디폴트가 `DefaultConfig.*` const 를 참조한다 (PR-17, v0.9.5.0). 동일 값을 두 곳에 두면 `fd4373c` 의 "빌드 디폴트 동기화" 류 작업이 누락 누적을 못 잡는다. 검증: `git grep -nE "\}\s*=\s*-?[0-9]+(\.[0-9]+)?\s*;" App/Models/AppConfig.cs` → 0 매치 (array `];` / enum cast `(X)0` / nested record nullable 디폴트는 의도적으로 제외).
+- `AppConfig.cs` 의 모든 numeric init 디폴트가 `DefaultConfig.*` const 를 참조한다 (PR-17, v0.9.5.0). 동일 값을 두 곳에 두면 `fd4373c` 의 "빌드 디폴트 동기화" 류 작업이 누락 누적을 못 잡는다. 검증: `git grep --untracked -nE "\}\s*=\s*-?[0-9]+(\.[0-9]+)?\s*;" App/Models/AppConfig.cs` → 0 매치 (array `];` / enum cast `(X)0` / nested record nullable 디폴트는 의도적으로 제외).
 - `TrayQuickOpacityPresets` 배열 디폴트 `[0.95, 0.85, 0.6]` 도 `DefaultConfig` 단일 진실원으로 통일 (감사 High ④, 2026-06-01) — `TrayQuickOpacity1/2/3` const 3개 + `static double[] TrayQuickOpacityPresets => [...]` property. property(`=>`) 라 호출마다 새 배열을 반환해 `static readonly` 배열 공유로 인한 의도치 않은 변형 위험 0. 이전엔 같은 리터럴이 5곳(`AppConfig` init / `Settings.EnsureSubObjects` 폴백 / `SettingsDialog.Fields` getter fallback 3 + `SetPresetAt` 확장 기본값 2)에 흩어져 있었음. getter fallback 은 개별 const(`TrayQuickOpacity1/2/3`) 를, 배열 폴백은 property 를 참조. **위 array `];` 제외 규칙이 이 배열 디폴트를 자동으로는 못 잡으므로** `AppConfig.TrayQuickOpacityPresets` 가 `DefaultConfig.TrayQuickOpacityPresets` 를 참조하는지 수동 확인 필요.
 - `Math.Clamp` 류 표현식 인자의 리터럴도 const 화 대상 (감사 High ⑤, 2026-06-01). `Tray.ApplyQuickOpacity` 의 `Math.Clamp(preset * idleRatio, 0.1, 1.0)` → `Math.Clamp(..., DefaultConfig.MinOpacity, DefaultConfig.MaxOpacity)` (SettingsDialog opacity 필드가 이미 쓰던 const 재사용). **invariant grep 한계 메모**: 위 `\}\s*=\s*리터럴\s*;` 가드는 *init 디폴트* 만 잡고 **(a)** `Math.Clamp(expr, 리터럴, 리터럴)` 처럼 식 인자에 박힌 매직 넘버와 **(b)** getter fallback 의 디폴트 리터럴(`GetPresetAt(..., 0.95)`) 은 못 잡는다 — 감사가 ④⑤를 수동 리뷰로 발견한 이유. 새 clamp/fallback 작성 시 리터럴 금지를 코드 리뷰에서 직접 확인.
-- **비-numeric(색상/문자열/배열) 디폴트도 `DefaultConfig` 단일 진실원** (감사 묶음 2, DUP-1, 2026-06-02 — PR-17 numeric 축의 비-numeric 완성). 위 numeric init invariant 가 잡는 `AppConfig` 수치 디폴트와 동일 정신으로, 상태 색상 7개 (`DefaultHangulBg`=`#1A73E8` 등 Bg/Fg 6 + `DefaultBorderColor`; 2026-11-04 `DefaultCapsLockColor`=`#9333EA` 추가로 8개) · 인디케이터 폰트/라벨 4개 (`DefaultIndicatorFontFamily`=`맑은 고딕` + 라벨 3) · 오버레이 클래스명 (`DefaultOverlayClassName`=`KoEnVueOverlay`) const + 시스템 숨김 배열 2개 (`DefaultSystemHideClasses`/`DefaultSystemHideProcesses`) property 를 [DefaultConfig.cs](../App/Config/DefaultConfig.cs) 단일 진실원으로 추출. `AppConfig` 14 init 디폴트 (`CapsLockColor` 추가로 15) + `Settings.EnsureSubObjects`/`ValidateAdvanced` 폴백이 모두 본 const/property 참조 — 이전엔 같은 리터럴이 양쪽에 흩어져 "양쪽 수기 유지" 주석에 의존했음 (한쪽만 바꾸면 silent 불일치). 배열은 property(`=>`) 라 호출마다 새 배열 반환 (`TrayQuickOpacityPresets` 패턴 — 공유 변형 위험 0). **위 numeric init `\}\s*=\s*리터럴\s*;` 가드는 string/array 디폴트를 의도적으로 제외(array `];` 제외 규칙)하므로** 비-numeric 축은 별도 회귀 차단 invariant 로 가드 — `git grep '"#1A73E8"\|"#9333EA"\|"맑은 고딕"\|"KoEnVueOverlay"\|"Progman"\|"ShellExperienceHost"' App/Models/AppConfig.cs App/Config/Settings.cs` → **0 매치** (색상/폰트/클래스명/숨김 클래스·프로세스 리터럴은 `DefaultConfig.cs` 만 정의 보유, 두 소비처는 const/property 참조만). 색상 리터럴은 **현재 `DefaultHangulBg`·`DefaultCapsLockColor` 값**을 따라간다 — 기본값을 바꾸면 이 grep 도 함께 갱신(2026-11-04 `#16A34A`→`#1A73E8`, 같은 날 `#9333EA` 추가). PR-17 의 numeric init invariant 와 **형제 가드**.
+- **비-numeric(색상/문자열/배열) 디폴트도 `DefaultConfig` 단일 진실원** (감사 묶음 2, DUP-1, 2026-06-02 — PR-17 numeric 축의 비-numeric 완성). 위 numeric init invariant 가 잡는 `AppConfig` 수치 디폴트와 동일 정신으로, 상태 색상 7개 (`DefaultHangulBg`=`#1A73E8` 등 Bg/Fg 6 + `DefaultBorderColor`; 2026-11-04 `DefaultCapsLockColor`=`#9333EA` 추가로 8개) · 인디케이터 폰트/라벨 4개 (`DefaultIndicatorFontFamily`=`맑은 고딕` + 라벨 3) · 오버레이 클래스명 (`DefaultOverlayClassName`=`KoEnVueOverlay`) const + 시스템 숨김 배열 2개 (`DefaultSystemHideClasses`/`DefaultSystemHideProcesses`) property 를 [DefaultConfig.cs](../App/Config/DefaultConfig.cs) 단일 진실원으로 추출. `AppConfig` 14 init 디폴트 (`CapsLockColor` 추가로 15) + `Settings.EnsureSubObjects`/`ValidateAdvanced` 폴백이 모두 본 const/property 참조 — 이전엔 같은 리터럴이 양쪽에 흩어져 "양쪽 수기 유지" 주석에 의존했음 (한쪽만 바꾸면 silent 불일치). 배열은 property(`=>`) 라 호출마다 새 배열 반환 (`TrayQuickOpacityPresets` 패턴 — 공유 변형 위험 0). **위 numeric init `\}\s*=\s*리터럴\s*;` 가드는 string/array 디폴트를 의도적으로 제외(array `];` 제외 규칙)하므로** 비-numeric 축은 별도 회귀 차단 invariant 로 가드 — `git grep --untracked '"#1A73E8"\|"#9333EA"\|"맑은 고딕"\|"KoEnVueOverlay"\|"Progman"\|"ShellExperienceHost"' App/Models/AppConfig.cs App/Config/Settings.cs` → **0 매치** (색상/폰트/클래스명/숨김 클래스·프로세스 리터럴은 `DefaultConfig.cs` 만 정의 보유, 두 소비처는 const/property 참조만). 색상 리터럴은 **현재 `DefaultHangulBg`·`DefaultCapsLockColor` 값**을 따라간다 — 기본값을 바꾸면 이 grep 도 함께 갱신(2026-11-04 `#16A34A`→`#1A73E8`, 같은 날 `#9333EA` 추가). PR-17 의 numeric init invariant 와 **형제 가드**.
 - **"같은 의미의 const 가 다른 파일에 이미 존재하는데 인라인 매직 넘버가 잔존" 단일화** (감사 묶음 1, 2026-06-02). config 디폴트가 아닌 코드 상수도 같은 정신 — 이미 단일 진실원 const 가 있으면 인라인 리터럴 금지. 묶음 1 에서 통일한 자리: 32bpp DIB 픽셀당 바이트 `4` → [`DibSectionFactory.BytesPerPixel`](../Core/Windowing/DibSectionFactory.cs) (DIB 생성처가 stride 진실원, 두 렌더 엔진 `LayeredOverlayBase`·`LayeredCursorBase` 가 `w*h*BytesPerPixel`·`i*BytesPerPixel` 참조 — `CursorRenderer` 에 이미 있던 동명 const 의 Core 짝); `GetAsyncKeyState` 눌림 비트 `0x8000` → [`Win32Constants.KEY_PRESSED`](../Core/Native/Win32Types.cs) (`Program.IsDragModifierPressed` 의 지역 const + `LayeredOverlayBase` Shift 감지 인라인 단일화 — App·Core 공유라 Core 배치); WM_COMMAND/WM_VSCROLL `& 0xFFFF` → [`Win32Constants.LOWORD_MASK`](../Core/Native/Win32Types.cs) (다이얼로그 5곳 — `Program.cs` 만 쓰던 기존 const 로 통일); `points-per-inch 72` → `LayeredOverlayBase.PointsPerInch` (`Win32DialogHelper.PointsPerInch` 의 형제 — 공용화 대신 엔진 로컬 const 채택); premultiply 알파 최대 `255` → `byte.MaxValue` (곱셈·`a==255` 가드만; 나눗셈 `b*a/255` 류는 의미 보존 위해 리터럴 유지). HttpClientLite (`HttpStatusOk`/`MaxResponseBytes`)·UriLauncher (`ShellExecuteSuccessThreshold`) 등 모듈 로컬 단일 사용 const 는 해당 파일 안에 둠 (Win32 도메인 상수 아님). **보존 예외** — `WinHttp.cs` 미사용 const 4개 (감사 HC-17) 는 사용 중 상수의 짝/대안이라 제거하지 않음 (참고용 미사용 — dead 아님).
 
 ### P6 verification invariants
@@ -63,41 +65,41 @@ Before adding a new helper: **grep Core/ first**.
 Run at the repo root. **Each grep must match the expected count in its trailing `#` comment; a grep with no annotation must return 0 matches.** 기대값의 단일 진실원은 각 줄의 주석이다 — 아래 블록에는 의도적으로 0 이 아닌 기대값(예: `1+` / `≥1` / `**3**`)을 가진 grep 이 섞여 있으므로, "전부 0" 으로 일괄 판정하면 정상 통과 중인 항목을 위반으로 오판한다. **그런 grep 의 개수는 여기 적지 않는다** — 가드가 추가될 때마다 낡는다(이 자리에 "13개" 가 적힌 채 실제 16개와 어긋나 있던 것을 2026-09-17 정정). 세는 기준: 주석의 **기대값 표기** — 출처 라벨 뒤 `:` 바로 다음(`PR-15: 3`, `PR-18: 0`)이나 굵게 쓴 값(`**5**`), `N+` · `≥N` — 가 0 보다 크면 0 이 아닌 항목이고, 기대값 표기가 없거나 `0` 이면 0 매치 항목이다. 주석 속 이슈·PR 번호(`확정 #28`, `PR-18 5/5`) 같은 다른 숫자는 기대값이 아니다. 판정은 개수 대조가 아니라 **줄마다** 실제 매치 수를 그 줄의 주석과 비교한다.
 
 ```bash
-git grep "KoEnVue\.App"      Core/   # P6 namespace gate
-git grep "ImeState"          Core/   # Risk 4 enum gate
-git grep "NonKoreanImeMode"  Core/   # Risk 4 enum gate
-git grep "DllImport" -- '*.cs'       # banned, use [LibraryImport] — docs 노이즈 제외
-git grep -E "Hangul|English|NonKorean" Core/   # PR-08 IME 어휘 게이트
-git grep "맑은 고딕"          Core/   # PR-08 한국어 폰트 어휘 게이트
-git grep "requireAdministrator"     app.manifest   # P5: asInvoker only (manifest invariant)
-git grep "RunAsVerb"                App/Bootstrap/ # PR-15: 1+ (AdminElevation 의 verb="runas" const 추출 후 실 호출 site 검증 — PR-15 도입 당시 "ShellExecuteW.*runas" grep 은 doc comment 만 매치하고 ShellExecuteW(..., RunAsVerb, ...) 실 호출은 미매치되는 stale 상태)
-git grep "GetTokenInformation"      Core/Native/   # PR-15: ≥1 presence (선언·호출·주석 — 카운트 drift OK, Advapi32 RID 추출)
-git grep "RunLevelHighestAvailable" App/Startup/   # PR-15: 3 (const + BuildStartupTaskXml 사용 1 + SyncStartupPathCore 기대값 비교 1)
-git grep "RelaunchParentPidEnvVarName" App/Bootstrap/   # PR-15 후속 fix: 4 (const + 사용 3 — KOENVUE_RELAUNCH_PARENT_PID)
-git grep "Win32Constants.MB_OK"        App/             # AUDIT 묶음 3 후: **3** (AdminElevation / SettingsDialog / Tray.ShowMessage). **핵심 invariant 는 카운트가 아니라** App/UI `MessageBoxW` 단일 OK 버튼이 100% named `Win32Constants.MB_OK` (positional uType=0 금지, 아래 두 줄) — 카운트는 헬퍼 추출마다 변하므로 정성 패턴이 단일 진실원
-git grep -E "uType:\s*0\b"             App/             # PR-15 후속 fix #2: 0 (named argument 형태의 매직 넘버 0 잔존 없음)
-git grep -nE "User32\.MessageBoxW\([^)]*,\s*0\s*\)" App/  # PR-15 후속 fix #2 cleanup: 0 — positional uType=0 금지
-git grep "AdminElevationChangeNotice"  App/           # PR-15 후속 fix #3: 4 (I18n 3 + Tray 1)
-git grep -E "ClearReentryGuard|SetRelaunchParentPidForTrayRestart" App/   # PR-15 후속 fix #3: 0
-git grep "IsCurrentProcessElevated()" App/UI/   # 호출 site **2** (Tray.Menu.cs 메뉴 체크 OR + Tray.OpenConfigFile elevated→explorer 분기). 주석 매치 포함 시 텍스트 카운트는 더 클 수 있음 — **호출 카운트만** 게이트
-git grep "MenuAdminElevationExternal" App/   # PR-15 후속 fix #5: 4 (I18n 3 + Tray.Menu 1)
-git grep -n "User32.UpdateLayeredWindow" Core/Windowing/LayeredOverlayBase.cs   # PR-18: 0 (LayeredWindowBlit 위임)
-git grep -n "User32.UpdateLayeredWindow" Core/Windowing/LayeredCursorBase.cs    # PR-18: 0 (LayeredWindowBlit 위임)
-git grep -n "Gdi32.CreateDIBSection"     Core/Windowing/LayeredOverlayBase.cs   # PR-18: 0 (DibSectionFactory 위임)
-git grep -n "Gdi32.CreateDIBSection"     Core/Windowing/LayeredCursorBase.cs    # PR-18: 0 (DibSectionFactory 위임)
-git grep -nE "private static volatile IntPtr (_hwndMain|_hwndOverlay|_hwndCursorOverlay)" Program.cs   # PR-18 5/5: 3
-git grep "ModalDialogLoop.RejectReentry()" App/ Core/   # AUDIT §A: **5** (다이얼로그 3종 Show 프롤로그 + Tray.ShowMenu 1차 방어 + DialogShell.Run 2차 방어). **카운트로는 "Show() 첫 문장인가"를 못 잡는다** — 위치가 프롤로그 뒤로 밀리면 이 grep 은 그대로 5 이면서 결함은 되살아나므로, 위치 invariant 는 `ModalReentryGuardTests` 가 정적 필드 보존으로 고정
-git grep -nE "SetForegroundWindow\(ModalDialogLoop\.ActiveDialog\)" App/ Core/   # AUDIT §A: 0 — 재진입 시 포커스 복원은 RejectReentry 단일 구현 (P4). 호출처가 직접 복원하면 센티넬(-1) 예외 처리가 복제된다
-git grep -n "Settings\.Save(" -- '*.cs'   # bug-hunt 확정 #28·#47: **1** (Program.SaveAndSync 단일 진입점). 저장 경로가 헬퍼를 우회하면 3-way 병합으로 들어온 값에 **전이 재적용이 통째로 빠진다** — 커서 헤일로·트레이·로거가 병합 전 값에 고정되고, Save 의 mtime self-bump 가 핫리로드까지 막아 자기치유도 없다
-git grep -n "ApplyConfigTransition(" Program.cs   # bug-hunt 확정 #28·#47 + 3차 C: **4** (정의 1 + 호출 3 — HandleConfigChanged 핫리로드 · SaveAndSync 병합 · HandleMenuCommand 의 updateConfig 람다). 설정 교체를 앱 전역에 반영하는 경로는 이 셋뿐이어야 한다. **3차 C 로 늘었다** — 람다가 적용자를 자체 나열하던 동안 그 목록에서 Logger 만 빠져, 상세 설정에서 바꾼 로그 설정이 재시작 전까지 반영되지 않았다
-git grep -nE "Logger\.(SetLevel|Initialize)\(" Program.cs   # bug-hunt 3차 C: **4** (부팅 2 + ApplyConfigTransition 2). 런타임 로그 설정 적용은 전이 함수 **안에만** 있어야 한다 — 호출자가 자체 나열로 되돌아가면 이 카운트는 그대로면서 그 경로만 조용히 빠진다
-git grep -n "InvalidateSessionPositions(" Program.cs   # bug-hunt 3차 Q: **2** (정의 1 + ApplyConfigTransition 호출 1). 단위 테스트는 이 함수를 직접 부르므로 **호출되는지는 검증하지 못한다** — 그쪽은 이 grep 이 고정한다
-git grep -n "Tray.RunShellCall\|private static void RunShellCall" App/UI/   # bug-hunt 3차 A·B: **1** (정의만 — 호출은 같은 파일 안이라 Tray. 접두가 붙지 않는다). 셸 호출 가드가 이 헬퍼 밖으로 흩어졌는지 보는 보조 신호
-git grep -nE "if \(_drainThread is null\)" Core/Logging/   # bug-hunt G1 (확정 #3·#9·#20·#36·#50): 0 — 로그 라우팅 판정은 `_route`(FileLogRoute) 단독. 스레드 필드로 되돌아가면 "아직 부팅 중" 과 "파일 로깅 꺼짐" 과 "초기화 실패" 가 다시 한 조건에 뭉쳐, 뒤의 둘이 아무도 비우지 않는 pre-init 버퍼로 샌다
-git grep -n "RunExternal(_hwndMain" App/   # bug-hunt G10 (확정 #41): 0 — 외부 모달(MessageBoxW)의 표식은 **센티넬**이어야 한다(IntPtr.Zero 전달). `_hwndMain` 을 넘기면 RejectReentry 가 그것을 진짜 다이얼로그로 오인해 보이지 않는 0×0 메시지 창으로 포커스를 옮기고, 감지 루프가 self-HWND 가드에 매 틱 걸려 배지가 되살아나지 않는다
-git grep -n "IsWindowVisible(hwndOwner)" Core/Windowing/ModalDialogLoop.cs   # bug-hunt G10 (확정 #29): **1** — 모달 종료 시 포커스 복원은 **가시 소유자에 한한다**. KoEnVue 의 소유자는 0×0 스타일 0 메시지 창이라 무조건 복원하면 위와 같은 상태가 된다
-git grep -nE "Remove\(TrayRemoveReason [A-Za-z_]+\s*=" -- '*.cs'   # B-2 후속(2026-08-03): 0 — `Tray.Remove` 의 맥락 인자에 **기본값을 두지 않는다**. 기본값이 생기는 순간 새 호출부가 종료 문구를 조용히 물려받아, 재생성·트레이 해제 경로가 다시 `on shutdown` 으로 보고된다. 문구의 고유성 자체는 `WindowLifecycleTests` 가 고정하고, 이 grep 은 **호출부가 맥락을 명시하도록 강제하는 컴파일 타임 계약**이 유지되는지만 본다
-git grep -n "_indicatorVisible = true" -- '*.cs'   # bug-hunt G4 (확정 #7·#17·#25·#37): 0 — 가시성 플래그는 **요청이 아니라 결과**로만 세운다(`_indicatorVisible = Animation.TriggerShow(...)`). 선-대입하면 NonKorean+Hide 가드가 표시 없이 숨김으로 빠질 때 true 로 박제되고, 애니메이터가 이미 Hidden 이면 onHidden 훅조차 발화하지 않아 되돌릴 기회가 없다. 이 플래그는 감지 스레드가 읽는 유일한 가시성 계약이다
+git grep --untracked "KoEnVue\.App"      Core/   # P6 namespace gate
+git grep --untracked "ImeState"          Core/   # Risk 4 enum gate
+git grep --untracked "NonKoreanImeMode"  Core/   # Risk 4 enum gate
+git grep --untracked "DllImport" -- '*.cs'       # banned, use [LibraryImport] — docs 노이즈 제외
+git grep --untracked -E "Hangul|English|NonKorean" Core/   # PR-08 IME 어휘 게이트
+git grep --untracked "맑은 고딕"          Core/   # PR-08 한국어 폰트 어휘 게이트
+git grep --untracked "requireAdministrator"     app.manifest   # P5: asInvoker only (manifest invariant)
+git grep --untracked "RunAsVerb"                App/Bootstrap/ # PR-15: 1+ (AdminElevation 의 verb="runas" const 추출 후 실 호출 site 검증 — PR-15 도입 당시 "ShellExecuteW.*runas" grep 은 doc comment 만 매치하고 ShellExecuteW(..., RunAsVerb, ...) 실 호출은 미매치되는 stale 상태)
+git grep --untracked "GetTokenInformation"      Core/Native/   # PR-15: ≥1 presence (선언·호출·주석 — 카운트 drift OK, Advapi32 RID 추출)
+git grep --untracked "RunLevelHighestAvailable" App/Startup/   # PR-15: 3 (const + BuildStartupTaskXml 사용 1 + SyncStartupPathCore 기대값 비교 1)
+git grep --untracked "RelaunchParentPidEnvVarName" App/Bootstrap/   # PR-15 후속 fix: 4 (const + 사용 3 — KOENVUE_RELAUNCH_PARENT_PID)
+git grep --untracked "Win32Constants.MB_OK"        App/             # AUDIT 묶음 3 후: **3** (AdminElevation / SettingsDialog / Tray.ShowMessage). **핵심 invariant 는 카운트가 아니라** App/UI `MessageBoxW` 단일 OK 버튼이 100% named `Win32Constants.MB_OK` (positional uType=0 금지, 아래 두 줄) — 카운트는 헬퍼 추출마다 변하므로 정성 패턴이 단일 진실원
+git grep --untracked -E "uType:\s*0\b"             App/             # PR-15 후속 fix #2: 0 (named argument 형태의 매직 넘버 0 잔존 없음)
+git grep --untracked -nE "User32\.MessageBoxW\([^)]*,\s*0\s*\)" App/  # PR-15 후속 fix #2 cleanup: 0 — positional uType=0 금지
+git grep --untracked "AdminElevationChangeNotice"  App/           # PR-15 후속 fix #3: 4 (I18n 3 + Tray 1)
+git grep --untracked -E "ClearReentryGuard|SetRelaunchParentPidForTrayRestart" App/   # PR-15 후속 fix #3: 0
+git grep --untracked "IsCurrentProcessElevated()" App/UI/   # 호출 site **2** (Tray.Menu.cs 메뉴 체크 OR + Tray.OpenConfigFile elevated→explorer 분기). 주석 매치 포함 시 텍스트 카운트는 더 클 수 있음 — **호출 카운트만** 게이트
+git grep --untracked "MenuAdminElevationExternal" App/   # PR-15 후속 fix #5: 4 (I18n 3 + Tray.Menu 1)
+git grep --untracked -n "User32.UpdateLayeredWindow" Core/Windowing/LayeredOverlayBase.cs   # PR-18: 0 (LayeredWindowBlit 위임)
+git grep --untracked -n "User32.UpdateLayeredWindow" Core/Windowing/LayeredCursorBase.cs    # PR-18: 0 (LayeredWindowBlit 위임)
+git grep --untracked -n "Gdi32.CreateDIBSection"     Core/Windowing/LayeredOverlayBase.cs   # PR-18: 0 (DibSectionFactory 위임)
+git grep --untracked -n "Gdi32.CreateDIBSection"     Core/Windowing/LayeredCursorBase.cs    # PR-18: 0 (DibSectionFactory 위임)
+git grep --untracked -nE "private static volatile IntPtr (_hwndMain|_hwndOverlay|_hwndCursorOverlay)" Program.cs   # PR-18 5/5: 3
+git grep --untracked "ModalDialogLoop.RejectReentry()" App/ Core/   # AUDIT §A: **5** (다이얼로그 3종 Show 프롤로그 + Tray.ShowMenu 1차 방어 + DialogShell.Run 2차 방어). **카운트로는 "Show() 첫 문장인가"를 못 잡는다** — 위치가 프롤로그 뒤로 밀리면 이 grep 은 그대로 5 이면서 결함은 되살아나므로, 위치 invariant 는 `ModalReentryGuardTests` 가 정적 필드 보존으로 고정
+git grep --untracked -nE "SetForegroundWindow\(ModalDialogLoop\.ActiveDialog\)" App/ Core/   # AUDIT §A: 0 — 재진입 시 포커스 복원은 RejectReentry 단일 구현 (P4). 호출처가 직접 복원하면 센티넬(-1) 예외 처리가 복제된다
+git grep --untracked -n "Settings\.Save(" -- '*.cs'   # bug-hunt 확정 #28·#47: **1** (Program.SaveAndSync 단일 진입점). 저장 경로가 헬퍼를 우회하면 3-way 병합으로 들어온 값에 **전이 재적용이 통째로 빠진다** — 커서 헤일로·트레이·로거가 병합 전 값에 고정되고, Save 의 mtime self-bump 가 핫리로드까지 막아 자기치유도 없다
+git grep --untracked -n "ApplyConfigTransition(" Program.cs   # bug-hunt 확정 #28·#47 + 3차 C: **4** (정의 1 + 호출 3 — HandleConfigChanged 핫리로드 · SaveAndSync 병합 · HandleMenuCommand 의 updateConfig 람다). 설정 교체를 앱 전역에 반영하는 경로는 이 셋뿐이어야 한다. **3차 C 로 늘었다** — 람다가 적용자를 자체 나열하던 동안 그 목록에서 Logger 만 빠져, 상세 설정에서 바꾼 로그 설정이 재시작 전까지 반영되지 않았다
+git grep --untracked -nE "Logger\.(SetLevel|Initialize)\(" Program.cs   # bug-hunt 3차 C: **4** (부팅 2 + ApplyConfigTransition 2). 런타임 로그 설정 적용은 전이 함수 **안에만** 있어야 한다 — 호출자가 자체 나열로 되돌아가면 이 카운트는 그대로면서 그 경로만 조용히 빠진다
+git grep --untracked -n "InvalidateSessionPositions(" Program.cs   # bug-hunt 3차 Q: **2** (정의 1 + ApplyConfigTransition 호출 1). 단위 테스트는 이 함수를 직접 부르므로 **호출되는지는 검증하지 못한다** — 그쪽은 이 grep 이 고정한다
+git grep --untracked -n "Tray.RunShellCall\|private static void RunShellCall" App/UI/   # bug-hunt 3차 A·B: **1** (정의만 — 호출은 같은 파일 안이라 Tray. 접두가 붙지 않는다). 셸 호출 가드가 이 헬퍼 밖으로 흩어졌는지 보는 보조 신호
+git grep --untracked -nE "if \(_drainThread is null\)" Core/Logging/   # bug-hunt G1 (확정 #3·#9·#20·#36·#50): 0 — 로그 라우팅 판정은 `_route`(FileLogRoute) 단독. 스레드 필드로 되돌아가면 "아직 부팅 중" 과 "파일 로깅 꺼짐" 과 "초기화 실패" 가 다시 한 조건에 뭉쳐, 뒤의 둘이 아무도 비우지 않는 pre-init 버퍼로 샌다
+git grep --untracked -n "RunExternal(_hwndMain" App/   # bug-hunt G10 (확정 #41): 0 — 외부 모달(MessageBoxW)의 표식은 **센티넬**이어야 한다(IntPtr.Zero 전달). `_hwndMain` 을 넘기면 RejectReentry 가 그것을 진짜 다이얼로그로 오인해 보이지 않는 0×0 메시지 창으로 포커스를 옮기고, 감지 루프가 self-HWND 가드에 매 틱 걸려 배지가 되살아나지 않는다
+git grep --untracked -n "IsWindowVisible(hwndOwner)" Core/Windowing/ModalDialogLoop.cs   # bug-hunt G10 (확정 #29): **1** — 모달 종료 시 포커스 복원은 **가시 소유자에 한한다**. KoEnVue 의 소유자는 0×0 스타일 0 메시지 창이라 무조건 복원하면 위와 같은 상태가 된다
+git grep --untracked -nE "Remove\(TrayRemoveReason [A-Za-z_]+\s*=" -- '*.cs'   # B-2 후속(2026-08-03): 0 — `Tray.Remove` 의 맥락 인자에 **기본값을 두지 않는다**. 기본값이 생기는 순간 새 호출부가 종료 문구를 조용히 물려받아, 재생성·트레이 해제 경로가 다시 `on shutdown` 으로 보고된다. 문구의 고유성 자체는 `WindowLifecycleTests` 가 고정하고, 이 grep 은 **호출부가 맥락을 명시하도록 강제하는 컴파일 타임 계약**이 유지되는지만 본다
+git grep --untracked -n "_indicatorVisible = true" -- '*.cs'   # bug-hunt G4 (확정 #7·#17·#25·#37): 0 — 가시성 플래그는 **요청이 아니라 결과**로만 세운다(`_indicatorVisible = Animation.TriggerShow(...)`). 선-대입하면 NonKorean+Hide 가드가 표시 없이 숨김으로 빠질 때 true 로 박제되고, 애니메이터가 이미 Hidden 이면 onHidden 훅조차 발화하지 않아 되돌릴 기회가 없다. 이 플래그는 감지 스레드가 읽는 유일한 가시성 계약이다
 ```
 
 > `RunLevel.*HighestAvailable` 의 기존 0-매치 가드는 PR-15 에서 무효화됨 — `BuildStartupTaskXml` 가 config 분기로 `HighestAvailable` 을 정당하게 emit. 대체 invariant 는 위 `PR-15` / `PR-15 후속 fix` 주석이 붙은 grep 묶음이고, **기대값은 각 grep 우측 주석이 단일 진실원** — 1+ / ≥1 / 3 / 4 로 서로 다르며 "각 1매치" 가 아니다. PR-18 의 가드 4개는 overlay/cursor 두 엔진이 `UpdateLayeredWindow` / `CreateDIBSection` 을 직접 호출하지 않고 `LayeredWindowBlit` / `DibSectionFactory` helper 에 위임함을 검증 (호출 단일화) — `ApplyPremultipliedAlpha` 는 의미 차이로 의도적 분기 보존이라 동일 가드 미적용.
@@ -105,7 +107,7 @@ git grep -n "_indicatorVisible = true" -- '*.cs'   # bug-hunt G4 (확정 #7·#17
 Additional sub-rule — `App/Config/` must not import `App/Detector/`:
 
 ```bash
-git grep "using KoEnVue\.App\.Detector" App/Config/                   → 0
+git grep --untracked "using KoEnVue\.App\.Detector" App/Config/                   → 0
 ```
 
 **Risk 4** (the critical failure mode): letting `ImeState` leak into `Core/` would couple the generic layered-overlay engine to KoEnVue's IME problem domain and break reuse. The `OverlayStyle.LabelText : string` + `MeasureLabels : string[]` primitive boundary is the defense (PR-08 E1 일반화 — 이전 3-tuple `(Hangul, English, NonKorean)` 가 record struct 안에 IME 상태 이름을 박아 두었음). Similarly `OverlayStyle.IsBold : bool` keeps `FontWeight` out, `AnimationConfig.AlwaysMode : bool` keeps `DisplayMode` out, and `OverlayAnimator.SetDimMode(bool)` keeps `NonKoreanImeMode` out. IME 메시지 / WinEvent / HKL 파싱 9 상수는 [`App/Detector/ImeConstants.cs`](../App/Detector/ImeConstants.cs) 에 위치 (PR-08 E2). 다이얼로그 폰트 패밀리는 호출자가 주입 — `Win32DialogHelper.CreateDialogFont(uint dpiY, string fontFamily)` 시그니처에 명시, App 측 [`DefaultConfig.DefaultDialogFontFamily`](../App/Config/DefaultConfig.cs) 가 `"맑은 고딕"` 단일 진실원 (PR-08 E3).
@@ -166,7 +168,7 @@ Core 레이어 코드는 정적 `Logger.X(...)` 를 직접 호출하지 않는�
 - **배선**: `Program.MainImpl` 의 첫 라인(Mutex 획득 전)에서 `LogProvider.Sink = new LoggerSink();`. `LoggerSink` 는 `Logger.X` 로 passthrough.
 - **부트 순서 보장**: `LogProvider.Sink` 가 `Logger.Initialize` 이전에 set 되어도 무방 — `Logger` 내부에 pre-Initialize 큐가 있어 `Settings.Load` 단계(JsonSettingsManager 의 Info/Warning) 로그는 버퍼링됐다가 `Initialize` 직후 일괄 flush 된다. PR-06 Tier-3 ④ 의 "Settings.Load Warning 이 koenvue.log 에 안 남는다" 한계가 본 절차로 해소됨.
 - **App 레이어**: App 코드는 `Logger.X` 직접 호출 그대로 OK — Core 만 단방향 추상화 대상.
-- **검증**: `git grep "Logger\.\(Debug\|Info\|Warning\|Error\)" Core/` 가 Logger.cs(LoggerSink 정의) 외 0 매치 + `git grep "LogProvider\." Core/` 가 1+ 매치.
+- **검증**: `git grep --untracked "Logger\.\(Debug\|Info\|Warning\|Error\)" Core/` 가 Logger.cs(LoggerSink 정의) 외 0 매치 + `git grep --untracked "LogProvider\." Core/` 가 1+ 매치.
 - **`LogLevel` STJ 의존**: Core `LogLevel` enum 은 `[JsonStringEnumMemberName]` 도 부착하지 않는 순수 enum. JSON 매핑(`"DEBUG"/"INFO"/"WARNING"/"ERROR"`) 은 App 레이어의 `LogLevelJsonConverter` 가 담당 — `AppConfig.LogLevel` 속성에 `[JsonConverter(typeof(LogLevelJsonConverter))]` 만 부착.
 
 ### 9. Debug 레벨 로그의 "failed" 단어 회피
@@ -175,7 +177,7 @@ Debug 레벨에서 "failed" 단어는 사용자가 로그 파일을 봤을 때 �
 
 - **대체 표현**: "skipped" / "rejected" / "already X" / "absent" 등 — 동작의 의미를 표현.
 - **Warning/Error 레벨은 "failed" 허용**: 사용자가 봐야 할 진짜 실패는 "failed" 의 명확한 신호가 더 가치 있다.
-- **검증**: `git grep "Sink?\.Debug.*failed" Core/` 0 매치 (Win32DialogHelper 의 `error=` 포함 Error 레벨 라인은 무관). `App/` 도 같은 정신을 적용 — PR-16 (v0.9.5.0) 에서 잔존 3건 (`SystemFilter` / `PositionCleanupService` / `UpdateChecker`) 정리 후 `git grep "Logger\.Debug.*failed" App/` 도 0 매치 baseline.
+- **검증**: `git grep --untracked "Sink?\.Debug.*failed" Core/` 0 매치 (Win32DialogHelper 의 `error=` 포함 Error 레벨 라인은 무관). `App/` 도 같은 정신을 적용 — PR-16 (v0.9.5.0) 에서 잔존 3건 (`SystemFilter` / `PositionCleanupService` / `UpdateChecker`) 정리 후 `git grep --untracked "Logger\.Debug.*failed" App/` 도 0 매치 baseline.
 
 ### 10. Detection loop catch
 
@@ -238,9 +240,9 @@ Debug 레벨에서 "failed" 단어는 사용자가 로그 파일을 봤을 때 �
 검증:
 
 ```bash
-git grep "EnableAotAnalyzer"        KoEnVue.csproj   → 1
-git grep "EnableTrimAnalyzer"       KoEnVue.csproj   → 1
-git grep "EnableSingleFileAnalyzer" KoEnVue.csproj   → 1
+git grep --untracked "EnableAotAnalyzer"        KoEnVue.csproj   → 1
+git grep --untracked "EnableTrimAnalyzer"       KoEnVue.csproj   → 1
+git grep --untracked "EnableSingleFileAnalyzer" KoEnVue.csproj   → 1
 dotnet build                                          → 경고 0개
 ```
 
@@ -248,7 +250,7 @@ dotnet build                                          → 경고 0개
 
 `[LibraryImport]` uses a source generator to emit marshalling code at compile time, which is NativeAOT-compatible. `[DllImport]` falls back to reflection-based marshalling at runtime and will break under ILC trimming.
 
-Verification: `git grep "DllImport" -- '*.cs'` must return 0.
+Verification: `git grep --untracked "DllImport" -- '*.cs'` must return 0.
 
 ### `[UnmanagedCallersOnly]` + `delegate*` for Win32 callbacks
 

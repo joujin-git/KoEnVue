@@ -1344,7 +1344,7 @@ case 2 만 라벨 분기 — case 1/3/4 = 기본 라벨 (사용자 명시 의도
 **신규 invariant grep** ([conventions.md](conventions.md) L73 추가) — 기존 `uType:\s*0\b` 가드는 named argument 만 잡기 때문에 positional 형태는 별도 가드:
 
 ```bash
-git grep -nE "User32\.MessageBoxW\([^)]*,\s*0\s*\)" App/   # 0 매치 — positional uType=0 금지
+git grep --untracked -nE "User32\.MessageBoxW\([^)]*,\s*0\s*\)" App/   # 0 매치 — positional uType=0 금지
 ```
 
 dev-note 신규 불요 (5 LOC cleanup), [PR-15 design doc §7](improvement-plan/PR-15-admin-elevation.md) 도 변경 불요 — 본 단락이 단일 박제처. fix #1~#5 시계열은 그대로 보존 (역사 박제 무손실).

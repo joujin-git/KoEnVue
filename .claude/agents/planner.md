@@ -31,7 +31,7 @@ model: inherit
 | P3 | magic number? 문자열 비교? | const/enum 도입 |
 | P4 | 중복 구현? Core/ 공유 가능? | 기존 모듈 확인 |
 | P5 | manifest 변경? | `asInvoker` 유지 |
-| P6 | Core → App 의존 누출? | `git grep KoEnVue\.App Core/` |
+| P6 | Core → App 의존 누출? | `git grep --untracked KoEnVue\.App Core/` |
 
 ### 3. 계획 산출
 
@@ -72,7 +72,7 @@ model: inherit
 
 ## 검증 invariant
 \`\`\`bash
-git grep ...
+git grep --untracked ...
 \`\`\`
 
 ## 위험과 완화

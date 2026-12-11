@@ -111,7 +111,7 @@ docs/
 | **historian** | 세션 정리 — `/wrap-up` 또는 SessionEnd 후속 | Read, Write, Edit, Glob, Bash |
 | **verifier** | release 전 / 큰 변경 후 — `dotnet build`/`publish`/`test` (release-review 의 Build phase 노드로도 호출) | Bash, Read, Glob, Grep |
 
-전체 정의는 [.claude/agents/*.md](../.claude/agents/) 참조. **invariant grep 단일 진실원**: reviewer 는 grep 명령을 자체 보유하지 않고 [docs/conventions.md](conventions.md) 를 매 호출마다 새로 Read 해 전수 추출 (방법 A) — 현재 알려진 7 위치 (§P4 sub-rule 의 PR-17 numeric init 가드, 그 형제 비-numeric 리터럴 가드, §P6 verification invariants, §P6 Additional sub-rule, §Silent catch §8 Core↔Logger, §Silent catch §9 Debug "failed", §AOT Verification). **기대값은 각 grep 우측 `#` 주석이 단일 진실원** — 주석이 없으면 0 매치, 있으면 그 값(1+/3/4 등)이며 "전부 0" 이 아니다. 자세한 추출 규칙은 [.claude/agents/reviewer.md §0](../.claude/agents/reviewer.md) 참조 — drift 방지.
+전체 정의는 [.claude/agents/*.md](../.claude/agents/) 참조. **invariant grep 단일 진실원**: reviewer 는 grep 명령을 자체 보유하지 않고 [docs/conventions.md](conventions.md) 를 매 호출마다 새로 Read 해 전수 추출 (방법 A) — 현재 알려진 7 위치 (§P4 sub-rule 의 PR-17 numeric init 가드, 그 형제 비-numeric 리터럴 가드, §P6 verification invariants, §P6 Additional sub-rule, §Silent catch §8 Core↔Logger, §Silent catch §9 Debug "failed", §AOT Verification). **모든 grep 은 `--untracked` 로 실행**(2026-12-11 — 빼면 커밋 전 새 파일을 건너뛴다, conventions.md 머리말). **기대값은 각 grep 우측 `#` 주석이 단일 진실원** — 주석이 없으면 0 매치, 있으면 그 값(1+/3/4 등)이며 "전부 0" 이 아니다. 자세한 추출 규칙은 [.claude/agents/reviewer.md §0](../.claude/agents/reviewer.md) 참조 — drift 방지.
 
 ### ultracode — 멀티에이전트 워크플로우 (큰 작업만 수동)
 
@@ -127,7 +127,7 @@ docs/
 
 | 워크플로우 | 무엇을 | 패턴 |
 |-----------|--------|------|
-| `release-review` | 릴리즈 전 correctness·보안·P1~P6·동시성 4차원 병렬 리뷰 → 적대적 검증 → **Build 게이트**(verifier 가 build·publish·test 실행). invariant 차원이 버전 4-part 일관성(csproj·git태그·CHANGELOG)·P6 단방향(`git grep KoEnVue.App Core/`=0)도 명시 점검. ⚠️ 적대적 검증은 **동일 model·동일 코드 재독** 기반이라 finder 의 공통 환각은 못 거름 — 객관 신호인 **Build 게이트**가 보완. SCOPE 기본값은 `HEAD~1..HEAD`(직전 커밋 — main 직커밋이라 `main..HEAD` 는 보통 빔), 차원 에이전트 실패 시 그 차원을 `degraded` 로 분기해 `degradedDimensions` 로 노출(거짓 클린 방지) | pipeline + adversarial verify + build gate |
+| `release-review` | 릴리즈 전 correctness·보안·P1~P6·동시성 4차원 병렬 리뷰 → 적대적 검증 → **Build 게이트**(verifier 가 build·publish·test 실행). invariant 차원이 버전 4-part 일관성(csproj·git태그·CHANGELOG)·P6 단방향(`git grep --untracked KoEnVue.App Core/`=0)도 명시 점검. ⚠️ 적대적 검증은 **동일 model·동일 코드 재독** 기반이라 finder 의 공통 환각은 못 거름 — 객관 신호인 **Build 게이트**가 보완. SCOPE 기본값은 `HEAD~1..HEAD`(직전 커밋 — main 직커밋이라 `main..HEAD` 는 보통 빔), 차원 에이전트 실패 시 그 차원을 `degraded` 로 분기해 `degradedDimensions` 로 노출(거짓 클린 방지) | pipeline + adversarial verify + build gate |
 | `bug-hunt` | 동시성·레이스·견고성 결함을 안 나올 때까지 반복 탐색 | loop-until-dry + 다관점 렌즈 |
 | `codebase-audit` | App/·Core/ 모듈 전수 병렬 점검 → P규칙 게이트 → AUDIT 종합. Scope 가 `MAX_MODULES=24` 절대상한(초과 시 응집도 병합)·Scope null 은 `error` 반환(거짓 클린 방지)·실패 노드 수를 `agentsFailed` 로 노출(0건이 깨끗을 보장 안 함) | scope→audit→gate |
 | `design-compare` | 기능 설계를 N접근법(현재 3 angle 고정) 제안 → judge panel 점수화 → 합성 (`args.feature` 필수). winner null 은 명시 `error`(planner/judge 전멸을 '별로'로 오인 방지), `coreIdeas`(=winner 자신의 bestIdeas, 합성 1순위) 노출 | judge panel |

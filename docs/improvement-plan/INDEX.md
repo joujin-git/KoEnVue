@@ -73,10 +73,10 @@ dotnet build
 dotnet publish -r win-x64 -c Release
 
 # Tier 1 — invariant 4종 (0 매치)
-git grep "KoEnVue\.App"     Core/
-git grep "ImeState"         Core/
-git grep "NonKoreanImeMode" Core/
-git grep "DllImport"
+git grep --untracked "KoEnVue\.App"     Core/
+git grep --untracked "ImeState"         Core/
+git grep --untracked "NonKoreanImeMode" Core/
+git grep --untracked "DllImport"
 ```
 
 PR별 Tier-2 grep 가드 + Tier-3 수동 smoke은 각 `PR-NN-*.md` §3 참조.

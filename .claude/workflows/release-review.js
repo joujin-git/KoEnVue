@@ -75,7 +75,7 @@ const DIMENSIONS = [
     agentType: 'reviewer',
     prompt: `KoEnVue 의 P1~P6 invariant 와 docs/conventions.md 의 grep 게이트를 전수 점검하라. 위반을 finding 으로 보고(없으면 빈 배열).
 범위: ${SCOPE}. 너의 §0 추출 규칙대로 conventions.md 를 새로 Read 해 grep 을 전수 실행하고, 기대값(0/1/4 등 주석)과 다른 결과를 위반으로. 각 위반에 grep 명령과 매치 위치를 file:line 으로.
-추가 — 이 프로젝트 고유의 릴리즈 리스크 2건을 명시 점검: (1) 버전 4-part — KoEnVue.csproj 버전·최신 git 태그·CHANGELOG 최상단이 모두 major.minor.build.revision 4-part 로 일치하는지(메모리 규칙), (2) P6 단방향 — App/ 이 Core/ 만 참조하고 Core/ 가 App/ 을 역참조하지 않는지(git grep KoEnVue\\.App Core/ → 0).`,
+추가 — 이 프로젝트 고유의 릴리즈 리스크 2건을 명시 점검: (1) 버전 4-part — KoEnVue.csproj 버전·최신 git 태그·CHANGELOG 최상단이 모두 major.minor.build.revision 4-part 로 일치하는지(메모리 규칙), (2) P6 단방향 — App/ 이 Core/ 만 참조하고 Core/ 가 App/ 을 역참조하지 않는지(git grep --untracked KoEnVue\\.App Core/ → 0).`,
   },
   {
     key: 'concurrency',

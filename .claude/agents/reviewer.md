@@ -20,7 +20,7 @@ model: inherit
 1. `Read` 도구로 [docs/conventions.md](../../docs/conventions.md) 를 새로 읽기 — 기억/캐시 의존 금지.
 2. **검증 명령 전수 추출** — 두 방법 병행:
 
-   **방법 A (1차, 자동 — 누락 0 보장)**: 본 파일에서 `git grep` 토큰이 포함된 **모든 라인**을 추출 — line 시작(코드 블록 안), 본문 인라인 백틱 안(` `git grep ...` `), 우측 주석/기대값 모두. `Grep` 도구로 한 번에 (이 에이전트의 셸은 Bash 뿐 — PowerShell 도구·`Select-String` 없음). 각 라인의 우측 주석(`# ...`) 또는 행 끝의 기대값(`→ 0`, `→ 1`, `0 매치`, `must return 0` 등)을 함께 보존. 새 invariant 가 conventions.md 에 추가돼도 자동 흡수.
+   **방법 A (1차, 자동 — 누락 0 보장)**: 본 파일에서 `git grep` 토큰이 포함된 **모든 라인**을 추출 — line 시작(코드 블록 안), 본문 인라인 백틱 안(` `git grep --untracked ...` `), 우측 주석/기대값 모두. `Grep` 도구로 한 번에 (이 에이전트의 셸은 Bash 뿐 — PowerShell 도구·`Select-String` 없음). 각 라인의 우측 주석(`# ...`) 또는 행 끝의 기대값(`→ 0`, `→ 1`, `0 매치`, `must return 0` 등)을 함께 보존. 새 invariant 가 conventions.md 에 추가돼도 자동 흡수.
 
    **방법 B (2차, 현재 알려진 7 위치 cross-check — drift 감지용)**:
    - 헤더 **`#### P4 sub-rule — 수치/색상 디폴트는 DefaultConfig 단일 진실원 (PR-05)`** 본문 bullet 의 인라인 `git grep` — PR-17 numeric init 가드 (`App/Models/AppConfig.cs` → 0 매치)
@@ -39,7 +39,7 @@ model: inherit
 
 ### 1. P1–P6 invariant grep (각 grep 이 자기 기대값과 일치해야 합니다)
 
-§0 에서 추출한 grep 명령들을 차례로 실행해 결과를 보고. **기대값은 conventions.md 의 우측 `#` 주석 — 주석이 없으면 0 매치, 있으면 그 값**(1+ / ≥1 / 3 / 4 등). 기대값과 다른 결과가 나온 명령이 있으면 해당 줄을 보고하고 **차단**. 0 이 아닌 기대값을 가진 grep 을 "0건이 아니라서 위반" 으로 판정하는 것은 **오탐** — 릴리즈를 잘못 막으므로 금지.
+§0 에서 추출한 grep 명령들을 차례로 실행해 결과를 보고. **`--untracked` 를 빼고 실행하지 마세요** — 빼면 커밋 전 새 파일을 건너뛰어 그 안의 위반을 놓칩니다(conventions.md 머리말, 2026-12-11). **기대값은 conventions.md 의 우측 `#` 주석 — 주석이 없으면 0 매치, 있으면 그 값**(1+ / ≥1 / 3 / 4 등). 기대값과 다른 결과가 나온 명령이 있으면 해당 줄을 보고하고 **차단**. 0 이 아닌 기대값을 가진 grep 을 "0건이 아니라서 위반" 으로 판정하는 것은 **오탐** — 릴리즈를 잘못 막으므로 금지.
 
 ### 2. 빌드 검증
 

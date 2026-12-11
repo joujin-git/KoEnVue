@@ -56,10 +56,10 @@
 ```bash
 dotnet build                                  # Debug
 dotnet publish -r win-x64 -c Release          # NativeAOT
-git grep "KoEnVue\.App"     Core/             # 0 매치
-git grep "ImeState"         Core/             # 0 매치
-git grep "NonKoreanImeMode" Core/             # 0 매치
-git grep "DllImport" -- '*.cs'               # 0 매치
+git grep --untracked "KoEnVue\.App"     Core/             # 0 매치
+git grep --untracked "ImeState"         Core/             # 0 매치
+git grep --untracked "NonKoreanImeMode" Core/             # 0 매치
+git grep --untracked "DllImport" -- '*.cs'               # 0 매치
 ```
 
 ### Tier 2 — PR별 grep 가드

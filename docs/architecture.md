@@ -228,17 +228,17 @@ Same pattern applies to `Animation` (wraps `OverlayAnimator`), `Settings` (wraps
 **`App/` may import `Core/`, but `Core/` must not import `App/`.** This is the P6 hard constraint and it is verified mechanically:
 
 ```bash
-git grep "KoEnVue\.App"      Core/   # P6 namespace gate              → 0
-git grep "ImeState"          Core/   # Risk 4 enum gate               → 0
-git grep "NonKoreanImeMode"  Core/   # Risk 4 enum gate               → 0
-git grep -E "Hangul|English|NonKorean" Core/   # PR-08 vocabulary gate → 0
-git grep "맑은 고딕"          Core/   # PR-08 한국어 폰트 어휘 gate    → 0
+git grep --untracked "KoEnVue\.App"      Core/   # P6 namespace gate              → 0
+git grep --untracked "ImeState"          Core/   # Risk 4 enum gate               → 0
+git grep --untracked "NonKoreanImeMode"  Core/   # Risk 4 enum gate               → 0
+git grep --untracked -E "Hangul|English|NonKorean" Core/   # PR-08 vocabulary gate → 0
+git grep --untracked "맑은 고딕"          Core/   # PR-08 한국어 폰트 어휘 gate    → 0
 ```
 
 Additionally, `App/Config/` must not import `App/Detector/`:
 
 ```bash
-git grep "using KoEnVue\.App\.Detector" App/Config/                   → 0
+git grep --untracked "using KoEnVue\.App\.Detector" App/Config/                   → 0
 ```
 
 Risk 4 is the critical failure mode: letting `ImeState` leak into `Core/` would couple the generic layered-overlay engine to KoEnVue's IME problem domain and break reuse. The `OverlayStyle.LabelText : string` + `MeasureLabels : string[]` primitive boundary is the defense — PR-08 일반화 (이전 3-tuple `(Hangul, English, NonKorean)` 는 record struct 안에 IME 상태 이름을 박아 둠).

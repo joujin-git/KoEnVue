@@ -407,7 +407,7 @@ KoEnVue v{cur} — GitHub                ← 항상 최상단 헤더 (MF_DEFAULT
 
 ### 7.3 Core / App 레이어 분리
 
-소스 트리는 2 계층으로 나뉘며, 의존 방향은 단방향이다: `App/` 은 `Core/` 를 참조할 수 있지만 그 반대는 금지(P6). `git grep "KoEnVue\.App" Core/` = 0, `git grep "ImeState" Core/` = 0, `git grep "NonKoreanImeMode" Core/` = 0 으로 검증한다.
+소스 트리는 2 계층으로 나뉘며, 의존 방향은 단방향이다: `App/` 은 `Core/` 를 참조할 수 있지만 그 반대는 금지(P6). `git grep --untracked "KoEnVue\.App" Core/` = 0, `git grep --untracked "ImeState" Core/` = 0, `git grep --untracked "NonKoreanImeMode" Core/` = 0 으로 검증한다.
 
 - **`Core/`** (`namespace KoEnVue.Core.*`) — 재사용 가능한 Win32 / .NET 인프라. 다른 Windows 데스크톱 프로젝트에 폴더 복사 또는 `<Compile Include>` 링크로 그대로 옮길 수 있도록 설계되었으며, KoEnVue 고유 심볼·`AppConfig`·IME enum·도메인 문자열을 일체 포함하지 않는다
 - **`App/`** (`namespace KoEnVue.App.*`) — KoEnVue 특화 응용 계층. `Core` 모듈을 조합해 제품 동작을 정의
