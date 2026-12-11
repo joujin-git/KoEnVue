@@ -62,9 +62,16 @@ function Get-TodaySessionFile {
 
 "@
         try {
-            # -NoClobber: if another hook won the race between Test-Path and now, skip
-            Set-Content -Path $path -Value $header -Encoding UTF8 -NoNewline -NoClobber -ErrorAction Stop
-        } catch {
+            # FileMode.CreateNew: Test-Path 이후 다른 hook 이 먼저 만들었으면 IOException — 그대로 둔다.
+            # (원래 Set-Content -NoClobber 였는데 Set-Content 에는 그 매개변수가 없어 매번 예외 → catch 로
+            #  삼켜져 머리말이 한 번도 써지지 않았다. 2026-12-11 Tessel 하네스 이식 중 발견해 같은 수정 적용.)
+            $fs = [System.IO.File]::Open($path, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::Read)
+            try {
+                $sw = New-Object System.IO.StreamWriter($fs, [System.Text.UTF8Encoding]::new($false))
+                $sw.Write($header)
+                $sw.Flush()
+            } finally { $fs.Dispose() }
+        } catch [System.IO.IOException] {
             # File now exists (race with another hook) — that's fine
         }
     }

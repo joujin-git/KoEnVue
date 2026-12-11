@@ -39,7 +39,9 @@ if ($lastAssistantText.Length -gt 400) { $lastAssistantText = $lastAssistantText
 # ── (2) git status 1회 — dirty 여부 + 변경 파일 목록 (doc-sync·표시 공용) ──
 Push-Location $root
 try {
-    $porcelainLines = @(git status --porcelain 2>$null)
+    # --untracked-files=all: 새 폴더 안의 새 파일도 경로 그대로 받는다. 기본값은 'App/Foo/' 처럼 폴더만
+    # 보여 줘서 doc-sync·워크플로우 검사가 파일 단위로 판단하지 못한다(2026-12-11 Tessel 이식 중 발견).
+    $porcelainLines = @(git status --porcelain --untracked-files=all 2>$null)
 } finally {
     Pop-Location
 }
