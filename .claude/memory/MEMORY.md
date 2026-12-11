@@ -14,3 +14,4 @@
 - [PowerShell 창 찾기 — FindWindowW($null) 금지](ps-findwindow-null-string.md) — `$null` 이 빈 문자열로 넘어가 0 반환. KoEnVue 창 찾기·닫기는 `EnumWindows`+PID+클래스만. 4회 재발.
 - [시계열로 재고 앱과 같은 기준을 본다](measure-over-time-same-reference.md) — 열림·전환이 끼는 화면 동작은 안정 뒤 1회 측정이 과도 구간 결함을 놓친다. 프로브는 모의 실행 먼저, PowerShell 변수는 대소문자 무구분.
 - [포터블 exe 교체](portable-exe-swap.md) — 실기용 설치는 `D:\_portable\KoEnVue`. 교체는 사용자 종료 후 빌드마다 승인, `KoEnVue.exe.prev` = 직전 공식 릴리즈 백업(건드리지 않음).
+- [라이선스 GPL 유지](license-gpl-keep.md) — GPL-3.0-or-later(2026-12-11). 상업 이용 허용을 알고 사용자 유지 결정 — 비상업 라이선스 재제안 금지, README or-later 고지문·LICENSE 원문만 유지.
