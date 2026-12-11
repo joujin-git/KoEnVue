@@ -137,6 +137,10 @@ exe 폴더 또는 `%LOCALAPPDATA%\KoEnVue\` 의 `koenvue_config.json` 을 직접
 
 ## 라이선스
 
-[MIT License](LICENSE) — 자유로운 사용·수정·재배포 허용, 무보증(As-Is). 저작권 고지만 유지해 주세요.
+[GNU General Public License v3.0](LICENSE) (GPL-3.0-only) — 누구나 자유롭게 사용·수정·재배포할 수 있습니다. 단, 수정한 버전이나 이 코드를 포함한 프로그램을 배포할 때는 **소스 코드도 같은 GPL-3.0 으로 함께 공개**해야 합니다. 무보증(As-Is).
 
-`koenvue.ico` 아이콘은 본 저장소 소유자가 직접 제작한 것으로 MIT 적용 범위에 포함됩니다. 외부 라이선스 의존성은 없습니다 (.NET 10 BCL + Windows SDK P/Invoke 만 사용, NuGet 패키지 0개).
+Copyright (C) 2026 joujin-git
+
+v1.0.6.0 까지의 릴리즈와 라이선스를 바꾸기 전의 코드는 MIT License 로 배포되었으며, 그 버전들은 계속 MIT 조건으로 쓸 수 있습니다. GPL-3.0 은 그 이후의 코드와 다음 릴리즈부터 적용됩니다.
+
+`koenvue.ico` 아이콘은 본 저장소 소유자가 직접 제작한 것으로 GPL-3.0 적용 범위에 포함됩니다. 외부 라이선스 의존성은 없습니다 (.NET 10 BCL + Windows SDK P/Invoke 만 사용, NuGet 패키지 0개).
