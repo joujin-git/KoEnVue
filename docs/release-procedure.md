@@ -53,6 +53,12 @@ cat bin/Release/net10.0-windows/win-x64/publish/KoEnVue.exe.sha256.txt
 
 `Algorithm : SHA256` / `Hash : ABC123...` 두 줄이 나옵니다.
 
+**라이선스 사본** — 저장소 루트의 `LICENSE`(GPL-3.0 원문)를 같은 폴더에 `LICENSE.txt` 로 복사합니다. 이름을 `.txt` 로 바꾸는 것은 Windows 에서 두 번 클릭하면 메모장으로 바로 열리게 하기 위해서입니다(확장자 없는 `LICENSE` 는 「어떤 앱으로 열까요?」 창이 뜹니다). 매 릴리즈마다 덮어써서 지난 사본이 남지 않게 합니다.
+
+```bash
+cp LICENSE bin/Release/net10.0-windows/win-x64/publish/LICENSE.txt
+```
+
 > **주의 — NativeAOT 비결정성**: `<Deterministic>true</Deterministic>` 는 C# 컴파일러 결정성만 보장합니다. NativeAOT ILC 의 codegen 단계는 매 publish 마다 다른 SHA256 을 만들 수 있어요 — 같은 머신에서 `dotnet publish` 를 2회 돌려도 hash 가 다를 수 있습니다 (PR-11 Tier-3 발견, [docs/dev-notes/2026-05-21-signing-decision.md](dev-notes/2026-05-21-signing-decision.md) §함의). 그래서 **반드시 본 `publish/` 의 KoEnVue.exe + KoEnVue.exe.sha256.txt 한 쌍** 을 GitHub Releases 에 같이 첨부해야 사용자 검증이 성립합니다. 재빌드 하지 마세요.
 
 ## 4. Git tag + GitHub Release
@@ -69,7 +75,7 @@ git push origin vX.Y.Z.W  # 태그 푸시
 
 - **Choose a tag**: `vX.Y.Z.W` (방금 푸시한 태그). 접두 `v` 필수 — [UpdateChecker.NormalizeVersion](../App/Update/UpdateChecker.cs) 가 벗겨냅니다. 4-part 컨벤션 (`v1.0.0.0` 등 — 숫자 4개).
 - **Release title**: `KoEnVue vX.Y.Z.W` 또는 자유 텍스트.
-- **Describe**: CHANGELOG 의 해당 버전 섹션을 그대로 복붙. 본문 마지막에 SHA256 hash 인용:
+- **Describe**: CHANGELOG 의 해당 버전 섹션을 그대로 복붙. 본문 마지막에 SHA256 hash 인용과 라이선스 안내:
   ```
   ## 다운로드 검증
 
@@ -77,10 +83,19 @@ git push origin vX.Y.Z.W  # 태그 푸시
 
   PowerShell 로 검증:
       Get-FileHash -Algorithm SHA256 .\KoEnVue.exe
+
+  ## 라이선스
+
+  GPL-3.0-or-later. 라이선스 원문은 첨부한 `LICENSE.txt`, 이 버전의 소스 코드는 아래 「Source code (zip)」·「Source code (tar.gz)」 에 있습니다.
   ```
-- **Attach binaries** (Drag & drop):
+- **Attach binaries** (Drag & drop) — 3단계 `publish/` 폴더의 세 파일:
   - `KoEnVue.exe`
   - `KoEnVue.exe.sha256.txt`
+  - `LICENSE.txt`
+
+  > **왜 LICENSE.txt 와 소스 안내를 붙이는가** — GPL-3.0 은 프로그램을 넘길 때 **라이선스 사본을 함께 주고**(§4 「give all recipients a copy of this License」), 실행 파일을 내려받는 곳 **바로 옆에 소스 코드가 어디 있는지 분명히 안내**하라고 합니다(§6 「clear directions next to the object code」). 소스는 GitHub 가 태그마다 자동으로 붙이는 「Source code」 묶음이 그 역할을 하므로 따로 올릴 것은 없습니다 — 태그가 3단계에서 빌드한 바로 그 커밋을 가리키기만 하면 됩니다(§1 의 「작업 트리 깨끗」 조건). 저작권자 본인은 자기 라이선스에 묶이지 않지만, 릴리즈 페이지를 그대로 퍼 가는 사람도 이 조건을 지키기 쉬워지고 받는 사람은 자기 권리를 바로 확인할 수 있습니다. GPL 로 바꾸기 전에 나간 v1.0.6.0 까지의 릴리즈는 MIT 조건이라 소급해 고치지 않습니다.
+  >
+  > 업데이트 확인([UpdateChecker](../App/Update/UpdateChecker.cs))은 릴리즈의 `tag_name`·`html_url`·`draft`·`prerelease` 만 보고 첨부 파일 목록은 보지 않으므로, 첨부가 하나 늘어도 업데이트 감지에는 영향이 없습니다.
 - **"Set as a pre-release" 체크 해제** — 체크하면 `release.prerelease=true` 로 [UpdateChecker.PickLatestRelease](../App/Update/UpdateChecker.cs) 가 건너뛰어 사용자에게 알림이 안 갑니다.
 - **Publish release**.
 

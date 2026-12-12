@@ -73,12 +73,12 @@ dotnet publish -r win-x64 -c Release
    dotnet build
    dotnet publish -r win-x64 -c Release
    ```
-   `publish/KoEnVue.exe` 옆에 `KoEnVue.exe.sha256.txt` 가 자동 생성됩니다 (PR-11 G4, `Directory.Build.targets` 의 `EmitSha256` Target).
+   `publish/KoEnVue.exe` 옆에 `KoEnVue.exe.sha256.txt` 가 자동 생성됩니다 (PR-11 G4, `Directory.Build.targets` 의 `EmitSha256` Target). 라이선스 원문은 손으로 복사합니다 — `cp LICENSE bin/Release/net10.0-windows/win-x64/publish/LICENSE.txt`.
 3. **GitHub 릴리스 작성** — 웹 UI `Releases → Draft a new release`
    - Tag: `vX.Y.Z.W` — 4-part 필수(숫자 4개, 점 3개, 1번 항목과 동일 컨벤션) + `v` 접두어 필수 (`UpdateChecker.NormalizeVersion` 이 벗겨냄)
    - Title: 자유 (예: `KoEnVue vX.Y.Z.W`)
-   - Attach: `publish/KoEnVue.exe` + `publish/KoEnVue.exe.sha256.txt`
-   - Body 에 SHA256 hash 값 인용 (사용자가 다운로드 후 `Get-FileHash` 로 비교)
+   - Attach: `publish/KoEnVue.exe` + `publish/KoEnVue.exe.sha256.txt` + `publish/LICENSE.txt`
+   - Body 에 SHA256 hash 값 인용 (사용자가 다운로드 후 `Get-FileHash` 로 비교) + 라이선스 안내 (GPL-3.0 이 요구하는 라이선스 사본·소스 위치 — 문구는 [release-procedure.md §4](docs/release-procedure.md))
    - **"Set as a pre-release" 체크 해제** — 체크하면 `release.prerelease=true` 로 `UpdateChecker` 가 건너뛰어 사용자에게 노출되지 않음. 정식 릴리스로 내보낼 때는 반드시 해제
    - Publish release
 4. **검증 (선택)** — 이전 버전 exe 를 실행하면 트레이 메뉴 최상단 헤더 라벨이 `KoEnVue v{old} → v{new} — 다운로드` 로 자동 전환되는지 확인
