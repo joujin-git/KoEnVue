@@ -8,7 +8,13 @@ export const meta = {
 }
 
 // 호출: Workflow({ name: 'bug-hunt', args: { target: 'App/UI/' } })
-const TARGET = (args && args.target) ? String(args.target) : 'App/ 와 Core/ 의 2-스레드 경로 전체 (메시지 루프 + 탐지 루프 + OS 콜백)'
+// args 는 객체로 오기도 하고 문자열(JSON 또는 그냥 설명)로 오기도 한다. 객체만 가정하면 지정한 범위가 조용히 무시된다.
+function readArg(key) {
+  if (args && typeof args === 'object') return args[key]
+  if (typeof args !== 'string' || !args.trim()) return undefined
+  try { const o = JSON.parse(args); return o && typeof o === 'object' ? o[key] : args } catch { return args }
+}
+const TARGET = readArg('target') ? String(readArg('target')) : 'App/ 와 Core/ 의 2-스레드 경로 전체 (메시지 루프 + 탐지 루프 + OS 콜백)'
 
 const BUGS_SCHEMA = {
   type: 'object',

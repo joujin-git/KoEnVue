@@ -24,7 +24,7 @@ KoEnVue 문서 전체 인덱스. [CLAUDE.md](../CLAUDE.md) 는 가장 기본적�
 
 | 파일 | 용도 |
 |------|------|
-| [harness.md](harness.md) | 하네스 전체 레퍼런스 — subagents, hooks, slash commands, sessions |
+| [harness.md](harness.md) | Claude Code 하네스 — `/pickup`·`/wrap-up`, hook, 에이전트, 설정과 이유 |
 | [sessions/](sessions/) | 세션별 작업 기록 (장비 간 연속성) |
 
 ## 회고 / 결정 기록

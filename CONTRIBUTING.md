@@ -75,10 +75,9 @@ GitHub Issues 에 한국어 또는 영문으로 자유롭게 작성해 주세요
 본 repo 는 [Claude Code](https://claude.com/claude-code) 사용을 전제로 한 하네스를 [.claude/](.claude/) 와 [docs/sessions/](docs/sessions/) 에 포함합니다. 자세한 운영 규칙은 [docs/harness.md](docs/harness.md) 참조.
 
 핵심 워크플로우:
-1. 작업 시작 — `claude` 실행 → `SessionStart` hook 이 최근 세션 컨텍스트 자동 주입
-2. 다중 파일/새 기능/P규칙 변경 — `/plan` 으로 planner 위임
-3. 코드 변경 — 턴이 끝날 때 Stop hook 의 doc-sync 리마인더가 영향받는 docs 알림
+1. 작업 시작 — 새 세션에서 `/pickup`: 로컬을 GitHub 최신으로 맞추고 지난 작업과 다음 할 일을 정리
+2. 다중 파일/새 기능/P규칙 변경 — `/plan`(plan mode)으로 먼저 설계
+3. 코드 변경 — 문서가 함께 바뀌지 않았으면 턴이 끝날 때 hook 이 갱신할 docs 를 알림
 4. commit 직전 — reviewer 서브에이전트가 P규칙 invariant 검증
 5. release 전 — verifier 서브에이전트가 `dotnet build` + `publish` + `test`
-6. 작업 마무리 — `/wrap-up` 으로 docs-keeper + historian 정리
-7. 다른 장비 이동 — `git pull` 후 `claude` → `/resume-session` 으로 이어가기
+6. 작업 마무리 — `/wrap-up`: 문서 확인, 세션 정리, 커밋, 푸시

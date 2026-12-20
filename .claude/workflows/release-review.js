@@ -10,7 +10,13 @@ export const meta = {
 }
 
 // 호출: Workflow({ name: 'release-review', args: { scope: 'PR-XX 변경' } })
-const SCOPE = (args && args.scope) ? String(args.scope) : 'HEAD~1..HEAD 의 변경 (직전 커밋 — main 직커밋 정책이라 main..HEAD 는 보통 빔). 변경이 비면 결과 최상단에 "scope 비어있음 — 리뷰 미수행" 을 명시'
+// args 는 객체로 오기도 하고 문자열(JSON 또는 그냥 설명)로 오기도 한다. 객체만 가정하면 지정한 범위가 조용히 무시된다.
+function readArg(key) {
+  if (args && typeof args === 'object') return args[key]
+  if (typeof args !== 'string' || !args.trim()) return undefined
+  try { const o = JSON.parse(args); return o && typeof o === 'object' ? o[key] : args } catch { return args }
+}
+const SCOPE = readArg('scope') ? String(readArg('scope')) : 'HEAD~1..HEAD 의 변경 (직전 커밋 — main 직커밋 정책이라 main..HEAD 는 보통 빔). 변경이 비면 결과 최상단에 "scope 비어있음 — 리뷰 미수행" 을 명시'
 
 // 한 차원이 환각성으로 finding 을 과다 생성해도 verify fan-out 폭주를 막는 절대 상한 (동시 16 cap 과 별개)
 const MAX_VERIFY = 25
@@ -112,7 +118,7 @@ const build = await agent(
   `KoEnVue 릴리즈 빌드 게이트. 순서대로 실행하고 결과 보고:
 1. dotnet build (debug) — 경고/에러 수
 2. dotnet publish -r win-x64 -c Release (AOT) — 경고/에러, 산출물 크기
-3. dotnet test tests\\KoEnVue.Tests\\KoEnVue.Tests.csproj — 통과/실패 수 (bare dotnet test 금지)
+3. dotnet test tests/KoEnVue.Tests/KoEnVue.Tests.csproj — 통과/실패 수 (bare dotnet test 금지)
 셋 다 성공+경고0 이면 passed=true. 하나라도 실패/경고면 passed=false 와 issues 에 사유.`,
   { label: 'build-gate', phase: 'Build', agentType: 'verifier', schema: BUILD_SCHEMA }
 )
