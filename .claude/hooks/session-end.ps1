@@ -2,21 +2,31 @@
 
 # SessionEnd — `/wrap-up` 없이 끝나도 작업이 이 장비에만 남지 않게 하는 안전망: wip 커밋 + 푸시.
 # 같은 폴더의 다른 세션이 남긴 미커밋 변경은 대신 커밋하지 않는다(판정 기준은 Get-OtherSessionStates).
+# 병합·리베이스를 끝내지 않은 상태와 worktree 세션도 건드리지 않는다.
 Invoke-HookSafely {
 
 $payload = Read-HookInput
 $reason = if ($payload) { [string]$payload.reason } else { 'other' }
 $transcript = if ($payload) { [string]$payload.transcript_path } else { '' }
 $sessionId = if ($payload) { [string]$payload.session_id } else { '' }
+$cwd = if ($payload) { [string]$payload.cwd } else { '' }
 
 $dirty = Get-DirtyPaths
+$unfinished = Get-UnfinishedGitWork
 $states = Get-OtherSessionStates -TranscriptPath $transcript -SessionId $sessionId
 $live = @(if ($states) { $states.Live })
 $idle = @(if ($states) { $states.Idle })
 $own = @(); $left = @()
 $decision = 'clean'
 
-if ($dirty.Count -gt 0) {
+if (Test-WorktreeSession -Cwd $cwd) {
+    $decision = 'worktree-session'   # 본 폴더의 변경은 이 세션 것이 아니다. worktree 의 작업은 그 폴더에 남는다.
+} elseif ($dirty.Count -gt 0 -and $unfinished) {
+    # 세션 파일도 쓰지 않는다 — 그 파일이 충돌 중일 수 있다.
+    $decision = 'left-unfinished-git-work'
+    $left = $dirty
+    Write-HookError -HookName 'session-end.ps1' -Message "끝나지 않은 git 작업($unfinished)이 있어 커밋하지 않음 — 변경은 디스크에 남아 있음"
+} elseif ($dirty.Count -gt 0) {
     # 마무리 블록을 먼저 적고 커밋해야 블록까지 같은 커밋에 들어간다.
     $sessionFile = Get-TodaySessionFile
     $sessionRel = "docs/sessions/$(Split-Path $sessionFile -Leaf)"
@@ -50,7 +60,7 @@ if ($dirty.Count -gt 0) {
 
 # 종료 시점에는 사용자에게 알릴 수 없다 — 실패는 로그에 남겨 다음 세션 시작 때 보인다.
 $ahead = Get-UnpushedCommitCount
-if ($ahead -gt 0) {
+if ($ahead -gt 0 -and -not $unfinished) {
     $result = Invoke-Push
     if ($result -ne 'pushed') { Write-HookError -HookName 'session-end.ps1' -Message "자동 푸시 실패($result) — 커밋 $ahead 개가 이 장비에만 있음" }
 }

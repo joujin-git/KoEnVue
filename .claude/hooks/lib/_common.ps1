@@ -112,6 +112,32 @@ function Invoke-Push {
     } finally { Pop-Location }
 }
 
+# 병합·리베이스 도중이거나 충돌이 남았거나 브랜치 밖이면 그 상태의 이름, 아니면 ''.
+# 이때 커밋·푸시하면 충돌 표시(<<<<<<<)가 든 파일이 GitHub 에 올라가거나, 작업이 어느 브랜치에도 남지 않는다.
+function Get-UnfinishedGitWork {
+    Push-Location (Get-ProjectRoot)
+    try {
+        $gitDir = git rev-parse --absolute-git-dir 2>$null
+        foreach ($m in 'MERGE_HEAD', 'rebase-merge', 'rebase-apply', 'CHERRY_PICK_HEAD', 'REVERT_HEAD') {
+            if (Test-Path -LiteralPath (Join-Path $gitDir $m)) { return $m }
+        }
+        if (git ls-files --unmerged) { return '풀지 않은 충돌' }   # stash pop 충돌은 위 파일을 남기지 않는다
+        git symbolic-ref --quiet HEAD *> $null
+        if ($LASTEXITCODE -ne 0) { return 'detached HEAD' }
+        return ''
+    } finally { Pop-Location }
+}
+
+# worktree 세션의 hook 도 본 폴더에서 돌고, 실제 작업 폴더는 hook 입력의 cwd 로만 온다.
+function Test-WorktreeSession {
+    param([string]$Cwd)
+    if ([string]::IsNullOrWhiteSpace($Cwd)) { return $false }
+    $top, $common = git -C $Cwd rev-parse --path-format=absolute --show-toplevel --git-common-dir 2>$null
+    if (-not $common) { return $false }
+    $root = Get-ProjectRoot
+    return [System.IO.Path]::GetFullPath($top) -ne $root -and [System.IO.Path]::GetFullPath($common) -eq (Join-Path $root '.git')
+}
+
 # wip 커밋. Paths 를 주면 그 경로만(`commit -- <paths>` — 다른 세션이 스테이징해 둔 것도 건드리지 않는다).
 function Invoke-WipCommit {
     param([string]$Note = '', [string[]]$Paths = @())

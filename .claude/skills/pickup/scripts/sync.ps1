@@ -112,7 +112,7 @@ function Sync-FromRemote {
     }
 
     $before = (Invoke-Git rev-parse HEAD).Text
-    $merge = Invoke-Git merge --ff-only --quiet $target
+    $merge = Invoke-Git merge --ff-only --no-overwrite-ignore --quiet $target
     $after = (Invoke-Git rev-parse HEAD).Text
     if (-not $merge.Ok -or $after -ne (Invoke-Git rev-parse $target).Text) {
         Add-List 'git 메시지' $merge.Err 10

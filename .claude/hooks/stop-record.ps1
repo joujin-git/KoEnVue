@@ -10,7 +10,7 @@ $root = Get-ProjectRoot
 $pushNote = ''
 $pushFailed = $false
 $ahead = Get-UnpushedCommitCount
-if ($ahead -gt 0) {
+if ($ahead -gt 0 -and -not (Get-UnfinishedGitWork)) {
     $result = Invoke-Push
     $pushFailed = $result -ne 'pushed'
     $pushNote = if ($pushFailed) { "자동 푸시 실패($result) — 커밋 $ahead 개가 이 장비에만 있습니다. /pickup 의 동기화 결과로 원인을 확인하세요." }
